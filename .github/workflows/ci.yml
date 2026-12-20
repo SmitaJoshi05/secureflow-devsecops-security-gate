@@ -111,7 +111,7 @@ jobs:
           export SECUREFLOW_TEST_TRIVY_CACHE="$RUNNER_TEMP/secureflow-trivy"
           export SECUREFLOW_LIVE_BUNDLE="$RUNNER_TEMP/secureflow-live-bundle"
           "$SECUREFLOW_CLI_PYTHON" -m pytest -q -m live
-      - name: Submit real scanner evidence to disposable backend
+      - name: Submit and assess real scanner evidence in disposable backend
         run: |
           "$SECUREFLOW_CLI_PYTHON" -m venv "$RUNNER_TEMP/secureflow-backend"
           "$RUNNER_TEMP/secureflow-backend/bin/python" -m pip install -r backend/requirements.txt

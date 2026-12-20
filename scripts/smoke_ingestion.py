@@ -1,5 +1,6 @@
 """Exercise the authenticated CLI HTTP submission with actual scanner-generated reports."""
 import argparse
+import http.client
 import json
 import os
 import secrets
@@ -21,7 +22,7 @@ from sqlalchemy.orm import Session
 from app.auth.security import digest, hash_password
 from app.core.config import Settings
 from app.main import create_app
-from app.models import Finding, IntegrationCredential, Project, ScanRun, User
+from app.models import Finding, FindingRisk, IntegrationCredential, Project, RiskAssessment, ScanRun, User
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -45,7 +46,7 @@ def smoke(bundle: Path, cli_python: str) -> None:
             db.flush()
             pid = project.id
             db.add(IntegrationCredential(project_id=pid, created_by=user.id, name="Smoke",
-                                         token_hash=digest(raw), scopes=["scan:submit"],
+                                         token_hash=digest(raw), scopes=["scan:submit", "scan:evaluate"],
                                          expires_at=datetime.now(UTC) + timedelta(hours=1)))
             db.commit()
         with socket.socket() as listener:
@@ -80,6 +81,24 @@ def smoke(bundle: Path, cli_python: str) -> None:
                     assert db.scalar(select(func.count()).select_from(Finding)) == result["finding_count"]
                     kinds = set(db.scalars(select(Finding.category)))
                     assert len(kinds) == 5, kinds
+                route = f"/api/v1/integrations/projects/{pid}/scans/{result['scan_id']}/risk-assessments"
+                connection = http.client.HTTPConnection("127.0.0.1", listener.getsockname()[1], timeout=30)
+                try:
+                    headers = {"Authorization": "Bearer " + raw, "Content-Type": "application/json"}
+                    for expected in (201, 200):
+                        connection.request("POST", route, body=json.dumps({"environment": "development"}), headers=headers)
+                        response = connection.getresponse()
+                        assessment = json.loads(response.read())
+                        assert response.status == expected, response.status
+                        assert 0 <= assessment["risk_score"] <= 100
+                        assert assessment["finding_count"] == result["finding_count"]
+                        assert assessment["evidence_state"] == "collected"
+                    with Session(engine) as db:
+                        assert db.scalar(select(func.count()).select_from(RiskAssessment)) == 1
+                        assert db.scalar(select(func.count()).select_from(FindingRisk)) == result["finding_count"]
+                finally:
+                    connection.close()
+                print(f"Contextual risk assessment passed: {assessment['risk_score']}/100, {assessment['risk_level']}, replay safe")
                 print(f"Real CLI-to-API ingestion passed: {result['finding_count']} unique findings, five categories, replay safe")
             finally:
                 server.should_exit = True

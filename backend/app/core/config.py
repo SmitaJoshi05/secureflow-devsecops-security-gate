@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     db_name: str = "secureflow"
     db_user: str = "secureflow"
     db_password: SecretStr = Field(min_length=1)
-    app_version: str = "0.4.0"
+    app_version: str = "0.5.0"
     app_origin: str = "http://localhost:5173"
     session_hours: int = Field(default=8, ge=1, le=24)
     login_window_seconds: int = Field(default=900, ge=60, le=3600)

@@ -8,12 +8,15 @@ from app.models.identity import (
     UserSession,
 )
 from app.models.project import Project
+from app.models.risk import FindingRisk, RiskAssessment
 from app.models.scan import Finding, ScanRun
 
 __all__ = [
     "AuditEvent",
     "Base",
     "Finding",
+    "FindingRisk",
+    "RiskAssessment",
     "ScanRun",
     "IntegrationCredential",
     "LoginThrottle",
