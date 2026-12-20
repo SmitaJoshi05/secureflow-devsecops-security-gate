@@ -1,0 +1,143 @@
+@import 'tailwindcss';
+
+:root {
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  color: #e5edf6;
+  background: #0b1220;
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-width: 320px;
+}
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid #293649;
+  padding: 1.1rem clamp(1rem, 5vw, 4rem);
+  gap: 1rem;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.brand svg,
+.panel svg {
+  color: #5eead4;
+}
+.version {
+  color: #a6b5c9;
+  font-size: 0.8rem;
+  text-align: right;
+}
+.workspace {
+  max-width: 1100px;
+  margin: auto;
+  padding: 3.4rem clamp(1rem, 5vw, 3rem);
+}
+.intro {
+  margin-bottom: 2.5rem;
+}
+.eyebrow {
+  color: #5eead4;
+  font-size: 0.8rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+}
+h1 {
+  font-size: clamp(2rem, 4vw, 2.8rem);
+  font-weight: 650;
+  margin: 0.45rem 0 0.65rem;
+  letter-spacing: -0.035em;
+}
+h2 {
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+h3 {
+  font-weight: 600;
+  font-size: 1.2rem;
+  margin: 0.9rem 0 0.4rem;
+}
+p {
+  color: #aebed2;
+  line-height: 1.65;
+}
+.section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  flex-wrap: wrap;
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: #1c2b3b;
+  color: #e5edf6;
+  border: 1px solid #426074;
+  border-radius: 0.55rem;
+  padding: 0.55rem 0.8rem;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid #5eead4;
+  outline-offset: 4px;
+}
+.status-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  gap: 1rem;
+}
+.panel,
+.notice {
+  border: 1px solid #293649;
+  border-radius: 1rem;
+  background: #121d2d;
+  padding: 1.55rem;
+}
+.status {
+  display: inline-block;
+  margin-top: 1.15rem;
+  border-radius: 0.35rem;
+  padding: 0.25rem 0.65rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.healthy {
+  color: #86efac;
+  background: #153d32;
+}
+.unavailable {
+  color: #fca5a5;
+  background: #492735;
+}
+.checking {
+  color: #e0d391;
+  background: #3b3925;
+}
+.notice {
+  margin-top: 1rem;
+}
+.notice p {
+  margin: 0.5rem 0 1rem;
+}
+a {
+  color: #5eead4;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

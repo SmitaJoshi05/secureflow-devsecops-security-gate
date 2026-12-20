@@ -1,3 +1,73 @@
 # SecureFlow — DevSecOps Security Gate
 
-Policy-driven security gate for software delivery. Development in progress; see the development pull request for implementation status.
+SecureFlow is an enterprise-inspired DevSecOps security engineering prototype that will normalize multi-scanner findings, evaluate contextual risk and versioned policies, and enforce release-specific deployment gates.
+
+**Status: Phase 2 — infrastructure foundation.** This release implements API liveness/readiness, initial database migrations and a status interface. It does not yet authenticate users, run scanners, or approve deployments.
+
+## Start locally (Docker Compose)
+
+Prerequisites: Docker Engine with Docker Compose v2, Git.
+
+```bash
+git clone https://github.com/SmitaJoshi05/secureflow-devsecops-security-gate.git
+cd secureflow-devsecops-security-gate
+git switch develop/secureflow
+cp .env.example .env
+# Edit .env to use a unique DB_PASSWORD
+docker compose up --build
+```
+
+Open http://localhost:5173. API docs: http://localhost:5173/api/docs.
+
+The migration service runs once before the backend starts. The backend and database are internal to Compose; the dashboard is bound to loopback. The persistent database is stored in the named volume. To stop without deleting data, run `docker compose down`.
+
+## Development without containers
+
+Requires Python 3.12, Node 24, and a running local PostgreSQL 17 instance. Create a database and local database user that match the values in `.env`.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+cd backend
+pip install -r requirements-dev.txt
+alembic upgrade head
+uvicorn app.main:app --factory --reload
+```
+
+In a second terminal:
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+On Windows activate the environment with `.venv\Scripts\activate` (PowerShell: `.venv\Scripts\Activate.ps1`).
+
+## Checks
+
+```bash
+cd backend
+ruff check app migrations tests
+ruff format --check app migrations tests
+mypy app
+python -m pytest -q
+```
+
+By default backend tests use isolated SQLite databases for portable migration/API tests. Set `TEST_DATABASE_URL` to a **dedicated disposable PostgreSQL test database with a name ending in `_test`** to run the same tests against PostgreSQL; tests upgrade and downgrade that database. Never point it at real data.
+
+```bash
+cd frontend
+npm ci
+npm run lint
+npm run format:check
+npm test
+npm run build
+```
+
+## Architecture
+
+React/Vite (development) or Nginx (container) → FastAPI → SQLAlchemy → PostgreSQL. Alembic manages schema versions. `/health` checks API liveness; `/ready` checks connectivity and migration heads. Their versioned aliases are `/api/v1/health` and `/api/v1/ready`.
+
+See [foundation notes](docs/foundation.md) and [security policy](SECURITY.md).
+
+This is a local development configuration, not production deployment guidance. HTTPS, authentication, scoped access, least-privilege production DB roles, dependency security review, and gate controls are required before any production use.
