@@ -19,3 +19,7 @@ coverage/
 .idea/
 .DS_Store
 *.log
+.scanner-tools/
+.secureflow-runs/
+
+*.egg-info/

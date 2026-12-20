@@ -1,0 +1,77 @@
+import json
+import os
+import secrets
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from secureflow_cli.main import app
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.mark.live
+def test_real_scanners(tmp_path: Path) -> None:
+    cli = CliRunner()
+    doctor = cli.invoke(app, ["doctor", "--json"])
+    assert doctor.exit_code == 0, doctor.output
+    target = tmp_path / "target"
+    shutil.copytree(ROOT / "examples/demo-application/vulnerable", target)
+    synthetic = secrets.token_hex(24)
+    (target / "synthetic.py").write_text(f'api_key = "{synthetic}"\n')
+    archive = tmp_path / "image.tar"
+    subprocess.run(  # noqa: S603
+        [sys.executable, str(ROOT / "scripts/build_demo_image.py"), str(archive)], check=True
+    )
+    cache = Path(os.environ.get("SECUREFLOW_TEST_TRIVY_CACHE", str(tmp_path / "cache")))
+    output = tmp_path / "bundle"
+    result = cli.invoke(
+        app,
+        [
+            "scan",
+            "--target",
+            str(target),
+            "--output",
+            str(output),
+            "--cache",
+            str(cache),
+            "--image-archive",
+            str(archive),
+            "--json",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    manifest = json.loads(result.output)
+    assert len(manifest["executions"]) == 5
+    for execution in manifest["executions"]:
+        assert execution["status"] == "complete"
+        assert execution["finding_count"] > 0, execution["kind"]
+    assert cli.invoke(app, ["report", str(output)]).exit_code == 0
+    for path in output.glob("*.json"):
+        assert synthetic not in path.read_text()
+
+    clean = tmp_path / "clean"
+    shutil.copytree(ROOT / "examples/demo-application/clean", clean)
+    result = cli.invoke(
+        app,
+        [
+            "scan",
+            "--target",
+            str(clean),
+            "--output",
+            str(tmp_path / "clean-bundle"),
+            "--cache",
+            str(cache),
+            "--kind",
+            "semgrep:sast",
+            "--kind",
+            "gitleaks:secrets",
+            "--json",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert all(e["finding_count"] == 0 for e in json.loads(result.output)["executions"])

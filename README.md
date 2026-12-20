@@ -2,7 +2,7 @@
 
 SecureFlow is an enterprise-inspired DevSecOps security engineering prototype that will normalize multi-scanner findings, evaluate contextual risk and versioned policies, and enforce release-specific deployment gates.
 
-**Status: Phase 3 — identity and project management.** The application now supports authenticated sessions, role-based authorization, project isolation, and scoped integration credentials. Scanner execution and deployment decisions are not yet available.
+**Status: Phase 4 — local scanner collection.** SecureFlow supports authenticated sessions, role-based authorization, project isolation, scoped integration credentials, and local collection of real SAST, dependency, secret, configuration, and container scanner reports. Server ingestion and deployment decisions are not yet available.
 
 ## Start locally (Docker Compose)
 
@@ -70,6 +70,10 @@ npm run format:check
 npm test
 npm run build
 ```
+
+## Security scanner CLI
+
+See the [scanner setup and usage guide](docs/scanning.md) for pinned scanner installation, demonstrations, test instructions, and report semantics. Collection runs locally rather than inside the backend; a successful CLI run is **not** a deployment approval.
 
 ## Architecture
 

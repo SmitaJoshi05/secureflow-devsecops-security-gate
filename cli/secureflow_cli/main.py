@@ -1,0 +1,125 @@
+"""SecureFlow local CLI: scan collection only, not a deployment gate."""
+
+import json
+import os
+import tempfile
+from pathlib import Path
+from typing import Annotated
+
+import typer
+
+from secureflow_cli.models import VERSIONS, ScanKind
+from secureflow_cli.runner import (
+    RULES,
+    SOURCE_KINDS,
+    collect,
+    probe,
+    scanner_env,
+    verify_bundle,
+)
+from secureflow_cli.sanitize import InvalidReport
+
+DEFAULT_CACHE = Path.home() / ".cache" / "secureflow" / "trivy"
+
+app = typer.Typer(
+    no_args_is_help=True,
+    pretty_exceptions_enable=False,
+    help="SecureFlow — local security report collection",
+)
+
+
+def render(manifest: dict, machine: bool) -> None:  # type: ignore[type-arg]
+    if machine:
+        typer.echo(json.dumps(manifest, sort_keys=True))
+        return
+    typer.echo(f"Scan collection: {manifest['status'].upper()} (not a deployment decision)")
+    for entry in manifest["executions"]:
+        count = entry.get("finding_count")
+        suffix = f" — {count} findings" if count is not None else ""
+        typer.echo(f"  {entry['kind']}: {entry['status']}{suffix}")
+
+
+@app.command()
+def doctor(
+    machine: Annotated[bool, typer.Option("--json", help="Machine-readable result")] = False,
+) -> None:
+    """Verify the pinned scanner versions available on PATH."""
+    if os.name != "posix":
+        typer.echo("Scanner runner requires POSIX (Linux/macOS/WSL).", err=True)
+        raise typer.Exit(3)
+    result = {}
+    with tempfile.TemporaryDirectory(prefix="secureflow-doctor-") as tmp:
+        root = Path(tmp)
+        for tool, expected in VERSIONS.items():
+            _, version, failure = probe(tool, root, scanner_env(root))
+            result[tool] = {
+                "expected": expected,
+                "version": version,
+                "status": failure.value if failure else "available",
+            }
+    if machine:
+        typer.echo(json.dumps(result))
+    else:
+        for name, detail in result.items():
+            typer.echo(f"{name}: {detail['status']} ({detail['version'] or 'unknown'})")
+    if any(item["status"] != "available" for item in result.values()):
+        raise typer.Exit(3)
+
+
+@app.command()
+def scan(
+    target: Annotated[Path, typer.Option(help="Authorized local directory")],
+    output: Annotated[Path, typer.Option(help="New private output directory outside target")],
+    kind: Annotated[
+        list[ScanKind] | None, typer.Option("--kind", help="Repeat to select scans")
+    ] = None,
+    image: Annotated[str | None, typer.Option(help="Digest-pinned remote image reference")] = None,
+    image_archive: Annotated[
+        Path | None, typer.Option(help="Local Docker/OCI image tar archive")
+    ] = None,
+    rules: Annotated[Path, typer.Option(help="Trusted local Semgrep YAML rule file")] = RULES
+    / "semgrep.yaml",
+    cache: Annotated[Path, typer.Option(help="Trivy cache outside scan target")] = DEFAULT_CACHE,
+    timeout: Annotated[
+        int, typer.Option(min=1, max=3600, help="Per-scanner timeout in seconds")
+    ] = 600,
+    commit: Annotated[str | None, typer.Option(help="Caller-supplied Git commit SHA")] = None,
+    branch: Annotated[str | None, typer.Option(help="Caller-supplied Git branch")] = None,
+    machine: Annotated[bool, typer.Option("--json", help="Machine-readable manifest")] = False,
+) -> None:
+    """Run real scanners and write allowlisted reports with a collection manifest."""
+    selected = list(kind) if kind else list(SOURCE_KINDS)
+    if not kind and (image or image_archive):
+        selected.append(ScanKind.CONTAINER)
+    try:
+        manifest = collect(
+            target, output, cache, rules, selected, timeout, image, image_archive, commit, branch
+        )
+    except (ValueError, OSError, InvalidReport):
+        typer.echo(
+            "Collection could not start or finish: check target, output and options.", err=True
+        )
+        raise typer.Exit(3) from None
+    render(manifest, machine)
+    if manifest["status"] != "complete":
+        raise typer.Exit(3)
+
+
+@app.command()
+def report(
+    output: Annotated[Path, typer.Argument(help="Collected bundle directory")],
+    machine: Annotated[bool, typer.Option("--json")] = False,
+) -> None:
+    """Verify report hashes and summarize the collection manifest."""
+    try:
+        manifest = verify_bundle(output)
+    except (InvalidReport, ValueError, OSError, UnicodeError, RecursionError):
+        typer.echo("Invalid collection bundle.", err=True)
+        raise typer.Exit(3) from None
+    render(manifest, machine)
+    if manifest["status"] != "complete":
+        raise typer.Exit(3)
+
+
+if __name__ == "__main__":
+    app()

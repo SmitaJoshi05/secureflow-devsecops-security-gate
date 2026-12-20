@@ -1,0 +1,7 @@
+title = "SecureFlow default rules"
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Exclude Git internal object database from working-tree scanning"
+paths = ['''(^|/|\\)\.git(/|\\|$)''']

@@ -77,3 +77,36 @@ jobs:
       - name: Stop disposable stack
         if: always()
         run: docker compose down -v
+  scanners:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            cli/requirements-dev.txt
+            cli/requirements-semgrep.txt
+      - name: Install CLI and test dependencies
+        run: |
+          pip install -r cli/requirements-dev.txt
+          pip install --no-deps -e ./cli
+      - name: CLI lint, type check and unit tests
+        working-directory: cli
+        run: |
+          ruff check secureflow_cli tests
+          ruff format --check secureflow_cli tests
+          mypy secureflow_cli
+          python -m pytest -q -m 'not live'
+      - name: Install pinned scanners
+        run: |
+          printf 'SECUREFLOW_CLI_PYTHON=%s\n' "$(command -v python)" >> "$GITHUB_ENV"
+          bash scripts/install_scanners_linux.sh "$RUNNER_TEMP/secureflow-scanners"
+          printf '%s\n' "$RUNNER_TEMP/secureflow-scanners/bin" "$RUNNER_TEMP/secureflow-scanners/semgrep-env/bin" >> "$GITHUB_PATH"
+      - name: Real scanner smoke test
+        working-directory: cli
+        run: |
+          export SECUREFLOW_TEST_TRIVY_CACHE="$RUNNER_TEMP/secureflow-trivy"
+          "$SECUREFLOW_CLI_PYTHON" -m pytest -q -m live

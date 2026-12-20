@@ -1,0 +1,23 @@
+rules:
+  - id: secureflow.python.subprocess-shell
+    languages: [python]
+    severity: ERROR
+    message: Avoid shell execution with untrusted input. Pass an explicit argument list instead.
+    metadata:
+      cwe: ["CWE-78"]
+    patterns:
+      - pattern: subprocess.run(..., shell=True, ...)
+  - id: secureflow.python.unsafe-eval
+    languages: [python]
+    severity: ERROR
+    message: Avoid evaluating untrusted strings as Python expressions.
+    metadata:
+      cwe: ["CWE-95"]
+    pattern: eval(...)
+  - id: secureflow.python.weak-hash
+    languages: [python]
+    severity: WARNING
+    message: Review MD5 use; prefer modern hashes for security-sensitive integrity checks.
+    metadata:
+      cwe: ["CWE-327"]
+    pattern: hashlib.md5(...)

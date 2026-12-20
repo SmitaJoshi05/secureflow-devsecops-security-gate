@@ -1,0 +1,2 @@
+# Scanner-only dependency metadata. Never install these fixture versions.
+requests==2.19.1
