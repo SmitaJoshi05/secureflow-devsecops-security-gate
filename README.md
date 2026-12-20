@@ -2,7 +2,7 @@
 
 SecureFlow is an enterprise-inspired DevSecOps security engineering prototype that will normalize multi-scanner findings, evaluate contextual risk and versioned policies, and enforce release-specific deployment gates.
 
-**Status: Phase 6 — contextual risk scoring.** SecureFlow supports authenticated sessions, project isolation, scoped integration credentials, local scanning across five categories, authenticated report submission, deduplicated normalized findings, paginated project scan history and versioned contextual risk assessments. Deployment policy and enforcement are not yet available.
+**Status: Phase 7 — deployment policy and release gate.** SecureFlow supports authenticated sessions, project isolation, scoped integration credentials, five scanner categories, authenticated ingestion, normalized findings, contextual risk and versioned policy decisions with CLI exit-code enforcement. External deployment orchestration and dashboard views are not implemented yet.
 
 ## Start locally (Docker Compose)
 
@@ -73,7 +73,7 @@ npm run build
 
 ## Security scanner CLI
 
-See the [scanner setup and usage guide](docs/scanning.md) for pinned scanner installation, demonstrations, test instructions, and report semantics. Collection runs locally rather than inside the backend. See [report ingestion and finding normalization](docs/ingestion.md) to submit and inspect scan history. See [risk prioritization](docs/risk.md) for contextual scores, explanations and assessment APIs. Successful collection, ingestion or assessment is **not** a deployment approval.
+See the [scanner setup and usage guide](docs/scanning.md) for pinned scanner installation, demonstrations, test instructions, and report semantics. Collection runs locally rather than inside the backend. See [report ingestion and finding normalization](docs/ingestion.md) to submit and inspect scan history. See [risk prioritization](docs/risk.md) for contextual scores, explanations and assessment APIs. Successful collection, ingestion or assessment is **not** a deployment approval. Use the [release gate](docs/gate.md) to obtain a fresh policy decision and enforce its exit code in CI.
 
 ## Architecture
 

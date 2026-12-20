@@ -67,4 +67,4 @@ python -m pytest -q -m live
 
 The live test requires the pinned scanner binaries and a reachable Trivy DB mirror. It verifies five real categories against synthetic fixtures and zero SAST/secret findings on a clean fixture. It generates a disposable synthetic secret only at runtime. The exact vulnerability count can change when database contents change.
 
-Phase 5 implements authenticated API ingestion and normalization; see [ingestion documentation](ingestion.md). [Contextual risk scoring](risk.md) is available; deployment blocking is not yet implemented.
+Phase 5 implements authenticated API ingestion and normalization; see [ingestion documentation](ingestion.md). [Contextual risk scoring](risk.md) is available; the [release gate](gate.md) can enforce policy via a separate CLI command.

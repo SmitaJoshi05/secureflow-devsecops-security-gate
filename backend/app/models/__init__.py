@@ -1,4 +1,5 @@
 from app.models.base import Base
+from app.models.gate import GateDecision, GateException, GatePolicy
 from app.models.identity import (
     AuditEvent,
     IntegrationCredential,
@@ -14,6 +15,9 @@ from app.models.scan import Finding, ScanRun
 __all__ = [
     "AuditEvent",
     "Base",
+    "GateDecision",
+    "GateException",
+    "GatePolicy",
     "Finding",
     "FindingRisk",
     "RiskAssessment",

@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from app.auth.security import digest, hash_password
 from app.core.config import Settings
 from app.main import create_app
-from app.models import Finding, FindingRisk, IntegrationCredential, Project, RiskAssessment, ScanRun, User
+from app.models import Finding, FindingRisk, GateDecision, IntegrationCredential, Project, RiskAssessment, ScanRun, User
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -98,6 +98,20 @@ def smoke(bundle: Path, cli_python: str) -> None:
                         assert db.scalar(select(func.count()).select_from(FindingRisk)) == result["finding_count"]
                 finally:
                     connection.close()
+                manifest = json.loads((bundle / "manifest.json").read_text())
+                gate_args = [cli_python, "-m", "secureflow_cli.main", "gate", result["scan_id"],
+                             "--server", origin, "--project", str(pid), "--environment", "development",
+                             "--commit", manifest["commit_sha"] or "a" * 40, "--branch", manifest["branch"] or "main",
+                             "--archive-sha256", manifest["archive_sha256"], "--json"]
+                gate = subprocess.run(gate_args, env=env, cwd=ROOT / "cli", capture_output=True,
+                                      text=True, timeout=90)
+                assert gate.returncode == 2, gate.stderr
+                decision = json.loads(gate.stdout)
+                assert decision["decision"] == "BLOCK"
+                assert "secret_detected" in {r["code"] for r in decision["reasons"]}
+                with Session(engine) as db:
+                    assert db.scalar(select(func.count()).select_from(GateDecision)) == 1
+                print("Deployment gate blocked real scanner fixture; CLI exit 2")
                 print(f"Contextual risk assessment passed: {assessment['risk_score']}/100, {assessment['risk_level']}, replay safe")
                 print(f"Real CLI-to-API ingestion passed: {result['finding_count']} unique findings, five categories, replay safe")
             finally:

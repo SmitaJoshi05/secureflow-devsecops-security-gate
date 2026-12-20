@@ -1,4 +1,4 @@
-"""SecureFlow local CLI: scan collection only, not a deployment gate."""
+"""SecureFlow CLI: collect evidence and evaluate deployment policy."""
 
 import json
 import os
@@ -9,6 +9,7 @@ from uuid import UUID
 
 import typer
 
+from secureflow_cli.gate import evaluate_gate
 from secureflow_cli.models import VERSIONS, ScanKind
 from secureflow_cli.runner import (
     RULES,
@@ -27,7 +28,7 @@ DEFAULT_CACHE = Path.home() / ".cache" / "secureflow" / "trivy"
 app = typer.Typer(
     no_args_is_help=True,
     pretty_exceptions_enable=False,
-    help="SecureFlow — local security report collection",
+    help="SecureFlow — local security report collection and server-side release gate",
 )
 
 
@@ -152,6 +153,55 @@ def submit(
         )
     if result["status"] != "complete":
         raise typer.Exit(3)
+
+
+@app.command()
+def gate(
+    scan_id: Annotated[UUID, typer.Argument(help="Server scan UUID")],
+    server: Annotated[str, typer.Option(help="HTTPS origin or loopback HTTP")],
+    project: Annotated[UUID, typer.Option(help="Target project UUID")],
+    environment: Annotated[str, typer.Option(help="Registered deployment environment")],
+    commit: Annotated[str, typer.Option(help="Expected release commit SHA")],
+    branch: Annotated[str, typer.Option(help="Expected release branch")],
+    image: Annotated[str | None, typer.Option(help="Expected digest-pinned image")] = None,
+    archive_sha256: Annotated[
+        str | None, typer.Option(help="Expected image archive SHA-256")
+    ] = None,
+    timeout: Annotated[int, typer.Option(min=1, max=300)] = 90,
+    fail_on_warn: Annotated[bool, typer.Option("--fail-on-warn")] = False,
+    machine: Annotated[bool, typer.Option("--json")] = False,
+) -> None:
+    """Evaluate current policy; exit 2 for BLOCK (or strict WARN), 3 on errors."""
+    if environment not in {"development", "testing", "staging", "production"} or (
+        image and archive_sha256
+    ):
+        typer.echo("Invalid release parameters.", err=True)
+        raise typer.Exit(3)
+    release = {
+        "environment": environment,
+        "commit_sha": commit,
+        "branch": branch,
+        "image_reference": image,
+        "archive_sha256": archive_sha256,
+    }
+    try:
+        result = evaluate_gate(
+            server, project, scan_id, os.environ.get("SECUREFLOW_TOKEN", ""), release, timeout
+        )
+    except SubmitError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(3) from None
+    except (ValueError, OSError, RecursionError, TypeError):
+        typer.echo("Gate failed; deployment must not proceed.", err=True)
+        raise typer.Exit(3) from None
+    if machine:
+        typer.echo(json.dumps(result))
+    else:
+        typer.echo(f"Deployment gate: {result['decision']}")
+        for reason in result["reasons"]:
+            typer.echo(f"  {reason['action']}: {reason['code']}")
+    if result["decision"] == "BLOCK" or (fail_on_warn and result["decision"] == "WARN"):
+        raise typer.Exit(2)
 
 
 if __name__ == "__main__":

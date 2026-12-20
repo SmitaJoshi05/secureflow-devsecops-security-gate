@@ -41,6 +41,10 @@ def test_real_scanners(tmp_path: Path) -> None:
             str(cache),
             "--image-archive",
             str(archive),
+            "--commit",
+            "a" * 40,
+            "--branch",
+            "main",
             "--json",
         ],
     )

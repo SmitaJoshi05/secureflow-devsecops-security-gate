@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import Engine
 from starlette.middleware.base import RequestResponseEndpoint
 
-from app.api import audit, auth, projects, risk, scans, users
+from app.api import audit, auth, gate, projects, risk, scans, users
 from app.api.health import router, schema_heads
 from app.core.body_limit import BodyLimit
 from app.core.config import Settings
@@ -61,6 +61,7 @@ def create_app(settings: Settings, engine: Engine | None = None) -> FastAPI:
         audit.router,
         scans.router,
         risk.router,
+        gate.router,
     ):
         application.include_router(api, prefix="/api/v1")
     application.include_router(router)

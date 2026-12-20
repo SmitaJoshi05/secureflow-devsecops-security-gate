@@ -1,6 +1,6 @@
 # Security
 
-SecureFlow is an educational prototype under development. Phase 6 implements authentication, project access, local scanner collection, scoped report ingestion and explainable contextual risk scoring; deployment authorization does not exist yet. Uploaded reports are untrusted evidence, not attestations. See [scanner safety and limitations](docs/scanning.md). Run it only in an isolated local development environment.
+SecureFlow is an educational prototype under development. Phase 7 implements authentication, project access, scanner collection, scoped ingestion, contextual risk scoring and a fail-closed release gate. External deployment must enforce CLI results; evidence is not a trusted attestation. Uploaded reports are untrusted evidence, not attestations. See [scanner safety and limitations](docs/scanning.md). Run it only in an isolated local development environment.
 
 Never commit credentials, sensitive scanner output or production data. Store local settings in the ignored `.env` file.
 
