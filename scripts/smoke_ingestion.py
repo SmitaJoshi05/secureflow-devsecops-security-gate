@@ -1,0 +1,95 @@
+"""Exercise the authenticated CLI HTTP submission with actual scanner-generated reports."""
+import argparse
+import json
+import os
+import secrets
+import socket
+import subprocess
+import tempfile
+import threading
+import time
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from uuid import UUID
+
+import uvicorn
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import create_engine, func, select
+from sqlalchemy.orm import Session
+
+from app.auth.security import digest, hash_password
+from app.core.config import Settings
+from app.main import create_app
+from app.models import Finding, IntegrationCredential, Project, ScanRun, User
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def smoke(bundle: Path, cli_python: str) -> None:
+    with tempfile.TemporaryDirectory(prefix="secureflow-ingestion-smoke-") as tmp:
+        engine = create_engine(f"sqlite:///{tmp}/db")
+        cfg = Config(str(ROOT / "backend/alembic.ini"))
+        cfg.set_main_option("script_location", str(ROOT / "backend/migrations"))
+        with engine.begin() as conn:
+            cfg.attributes["connection"] = conn
+            command.upgrade(cfg, "head")
+        raw = "sfci_" + secrets.token_urlsafe(32)
+        with Session(engine) as db:
+            user = User(email="smoke@example.test", display_name="Smoke", role="admin",
+                        password_hash=hash_password(secrets.token_urlsafe(32)))
+            db.add(user)
+            db.flush()
+            project = Project(name="Scanner smoke", owner_id=user.id)
+            db.add(project)
+            db.flush()
+            pid = project.id
+            db.add(IntegrationCredential(project_id=pid, created_by=user.id, name="Smoke",
+                                         token_hash=digest(raw), scopes=["scan:submit"],
+                                         expires_at=datetime.now(UTC) + timedelta(hours=1)))
+            db.commit()
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen(128)
+            origin = f"http://127.0.0.1:{listener.getsockname()[1]}"
+            app = create_app(Settings(db_password="disposable-smoke-only"), engine)
+            server = uvicorn.Server(uvicorn.Config(app, log_level="warning", access_log=False))
+            worker = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
+            worker.start()
+            try:
+                for _ in range(100):
+                    if server.started:
+                        break
+                    time.sleep(0.1)
+                else:
+                    raise RuntimeError("server did not start")
+                args = [cli_python, "-m", "secureflow_cli.main", "submit", str(bundle),
+                        "--server", origin, "--project", str(pid), "--json"]
+                env = {**os.environ, "SECUREFLOW_TOKEN": raw, "PYTHONPATH": str(ROOT / "cli")}
+                first = subprocess.run(args, env=env, cwd=ROOT / "cli", capture_output=True,
+                                       text=True, check=True, timeout=90)
+                result = json.loads(first.stdout)
+                assert result["finding_count"] > 0 and result["status"] == "complete"
+                replay = subprocess.run(args, env=env, cwd=ROOT / "cli", capture_output=True,
+                                        text=True, check=True, timeout=90)
+                assert json.loads(replay.stdout)["replayed"]
+                with Session(engine) as db:
+                    scan = db.get(ScanRun, UUID(result["scan_id"]))
+                    assert scan is not None and scan.project_id == pid
+                    assert db.scalar(select(func.count()).select_from(ScanRun)) == 1
+                    assert db.scalar(select(func.count()).select_from(Finding)) == result["finding_count"]
+                    kinds = set(db.scalars(select(Finding.category)))
+                    assert len(kinds) == 5, kinds
+                print(f"Real CLI-to-API ingestion passed: {result['finding_count']} unique findings, five categories, replay safe")
+            finally:
+                server.should_exit = True
+                worker.join(timeout=15)
+        engine.dispose()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("bundle", type=Path)
+    parser.add_argument("cli_python")
+    args = parser.parse_args()
+    smoke(args.bundle.resolve(), args.cli_python)

@@ -5,6 +5,7 @@ import os
 import tempfile
 from pathlib import Path
 from typing import Annotated
+from uuid import UUID
 
 import typer
 
@@ -18,6 +19,8 @@ from secureflow_cli.runner import (
     verify_bundle,
 )
 from secureflow_cli.sanitize import InvalidReport
+from secureflow_cli.submit import SubmitError
+from secureflow_cli.submit import submit as submit_bundle
 
 DEFAULT_CACHE = Path.home() / ".cache" / "secureflow" / "trivy"
 
@@ -118,6 +121,36 @@ def report(
         raise typer.Exit(3) from None
     render(manifest, machine)
     if manifest["status"] != "complete":
+        raise typer.Exit(3)
+
+
+@app.command()
+def submit(
+    output: Annotated[Path, typer.Argument(help="Collected bundle directory")],
+    server: Annotated[str, typer.Option(help="HTTPS origin or loopback HTTP")],
+    project: Annotated[UUID, typer.Option(help="Target project UUID")],
+    timeout: Annotated[int, typer.Option(min=1, max=300)] = 90,
+    machine: Annotated[bool, typer.Option("--json")] = False,
+) -> None:
+    """Submit collected evidence with SECUREFLOW_TOKEN (scan:submit scope)."""
+    try:
+        result = submit_bundle(
+            output, server, project, os.environ.get("SECUREFLOW_TOKEN", ""), timeout
+        )
+    except SubmitError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(3) from None
+    except (ValueError, OSError, RecursionError, TypeError):
+        typer.echo("Invalid local bundle or submission parameters.", err=True)
+        raise typer.Exit(3) from None
+    if machine:
+        typer.echo(json.dumps(result))
+    else:
+        typer.echo(
+            f"Stored scan {result['scan_id']}: {result['status']}, "
+            f"{result['finding_count']} unique findings (not a deployment decision)"
+        )
+    if result["status"] != "complete":
         raise typer.Exit(3)
 
 

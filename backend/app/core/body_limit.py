@@ -1,3 +1,5 @@
+import re
+
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -11,6 +13,11 @@ class BodyLimit:
         if scope["type"] != "http" or scope["method"] not in {"POST", "PATCH", "PUT", "DELETE"}:
             await self.app(scope, receive, send)
             return
+        maximum = self.maximum
+        if scope["method"] == "POST" and re.fullmatch(
+            r"/api/v1/projects/[0-9a-fA-F-]{36}/scans", scope["path"]
+        ):
+            maximum = 8 * 1024 * 1024
         data = bytearray()
         more = True
         while more:
@@ -18,7 +25,7 @@ class BodyLimit:
             if message["type"] == "http.disconnect":
                 return
             chunk = message.get("body", b"")
-            if len(data) + len(chunk) > self.maximum:
+            if len(data) + len(chunk) > maximum:
                 response = JSONResponse({"detail": "Request body too large"}, status_code=413)
                 await response(scope, receive, send)
                 return

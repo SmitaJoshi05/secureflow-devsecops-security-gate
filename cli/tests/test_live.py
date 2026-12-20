@@ -54,6 +54,9 @@ def test_real_scanners(tmp_path: Path) -> None:
     for path in output.glob("*.json"):
         assert synthetic not in path.read_text()
 
+    if destination := os.environ.get("SECUREFLOW_LIVE_BUNDLE"):
+        shutil.copytree(output, destination)
+
     clean = tmp_path / "clean"
     shutil.copytree(ROOT / "examples/demo-application/clean", clean)
     result = cli.invoke(

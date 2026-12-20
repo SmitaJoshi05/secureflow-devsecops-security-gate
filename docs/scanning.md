@@ -1,6 +1,6 @@
 # Phase 4 — local scanner collection
 
-The CLI executes pinned external tools on an authorized checkout or image. It does not run uploaded code, start containers, deploy anything, upload reports or grant release approval. The API and UI are unchanged.
+The CLI executes pinned external tools on an authorized checkout or image. It does not run uploaded code, start containers, deploy anything, upload reports during collection or grant release approval. Use the separate [authenticated submit command](ingestion.md) to upload sanitized evidence.
 
 | Category | Tool | Scope |
 | --- | --- | --- |
@@ -67,4 +67,4 @@ python -m pytest -q -m live
 
 The live test requires the pinned scanner binaries and a reachable Trivy DB mirror. It verifies five real categories against synthetic fixtures and zero SAST/secret findings on a clean fixture. It generates a disposable synthetic secret only at runtime. The exact vulnerability count can change when database contents change.
 
-API ingestion and cross-scanner normalization are deferred to Phase 5; risk evaluation and deployment blocking are not yet implemented.
+Phase 5 implements authenticated API ingestion and normalization; see [ingestion documentation](ingestion.md). Risk evaluation and deployment blocking are not yet implemented.
