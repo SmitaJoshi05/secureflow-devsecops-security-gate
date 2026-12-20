@@ -2,7 +2,7 @@
 
 SecureFlow is an enterprise-inspired DevSecOps security engineering prototype that will normalize multi-scanner findings, evaluate contextual risk and versioned policies, and enforce release-specific deployment gates.
 
-**Status: Phase 2 — infrastructure foundation.** This release implements API liveness/readiness, initial database migrations and a status interface. It does not yet authenticate users, run scanners, or approve deployments.
+**Status: Phase 3 — identity and project management.** The application now supports authenticated sessions, role-based authorization, project isolation, and scoped integration credentials. Scanner execution and deployment decisions are not yet available.
 
 ## Start locally (Docker Compose)
 
@@ -17,7 +17,13 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Open http://localhost:5173. API docs: http://localhost:5173/api/docs.
+Create the first administrator in a separate terminal (the password is prompted interactively):
+
+```bash
+docker compose exec backend python -m app.auth.bootstrap --email admin@example.test --name Admin
+```
+
+Use your own unique password of at least 15 characters. Open http://localhost:5173 and sign in. API docs: http://localhost:5173/api/docs. If changing the frontend host or port, set `APP_ORIGIN` to the exact browser origin; local HTTP must use loopback. Never expose this configuration to the public internet.
 
 The migration service runs once before the backend starts. The backend and database are internal to Compose; the dashboard is bound to loopback. The persistent database is stored in the named volume. To stop without deleting data, run `docker compose down`.
 
@@ -31,6 +37,7 @@ source .venv/bin/activate
 cd backend
 pip install -r requirements-dev.txt
 alembic upgrade head
+python -m app.auth.bootstrap --email admin@example.test --name Admin
 uvicorn app.main:app --factory --reload
 ```
 
@@ -68,6 +75,6 @@ npm run build
 
 React/Vite (development) or Nginx (container) → FastAPI → SQLAlchemy → PostgreSQL. Alembic manages schema versions. `/health` checks API liveness; `/ready` checks connectivity and migration heads. Their versioned aliases are `/api/v1/health` and `/api/v1/ready`.
 
-See [foundation notes](docs/foundation.md) and [security policy](SECURITY.md).
+See [foundation notes](docs/foundation.md), [identity and access guide](docs/identity.md), and [security policy](SECURITY.md).
 
-This is a local development configuration, not production deployment guidance. HTTPS, authentication, scoped access, least-privilege production DB roles, dependency security review, and gate controls are required before any production use.
+This is a local development configuration, not production deployment guidance. HTTPS, additional defense-in-depth controls, least-privilege production DB roles, dependency security review, and gate controls are required before any production use.

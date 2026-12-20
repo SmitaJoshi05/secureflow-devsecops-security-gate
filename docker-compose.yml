@@ -5,6 +5,8 @@ x-backend-env: &backend-env
   DB_NAME: ${DB_NAME:-secureflow}
   DB_HOST: db
   DB_PORT: 5432
+  APP_ORIGIN: ${APP_ORIGIN:-http://localhost:5173}
+  SESSION_HOURS: ${SESSION_HOURS:-8}
 
 services:
   db:

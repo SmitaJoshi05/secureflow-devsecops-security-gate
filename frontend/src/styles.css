@@ -141,3 +141,60 @@ a {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.header-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.login-panel {
+  max-width: 450px;
+  margin: 2rem auto;
+}
+.form-stack,
+.form-grid {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+.form-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  align-items: end;
+}
+.form-stack label,
+.form-grid label {
+  display: grid;
+  gap: 0.4rem;
+  font-size: 0.88rem;
+  font-weight: 550;
+}
+input,
+select {
+  padding: 0.65rem 0.7rem;
+  border-radius: 0.5rem;
+  background: #0b1220;
+  border: 1px solid #426074;
+  width: 100%;
+  color: #e5edf6;
+}
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid #5eead4;
+  outline-offset: 2px;
+}
+.primary {
+  background: #145a55;
+  border-color: #2dd4bf;
+  justify-content: center;
+}
+.error {
+  color: #fca5a5;
+}
+.projects-list {
+  margin-top: 1rem;
+  display: grid;
+  gap: 1rem;
+}
+.back-button {
+  margin: 0.75rem;
+}

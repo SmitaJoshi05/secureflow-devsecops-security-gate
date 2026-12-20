@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import App from './App';
+import Infrastructure from './Infrastructure';
 
 describe('infrastructure overview', () => {
   it('shows real availability for both checks', async () => {
@@ -8,7 +8,7 @@ describe('infrastructure overview', () => {
       'fetch',
       vi.fn(async () => ({ ok: true, json: async () => ({ status: 'ok' }) })),
     );
-    render(<App />);
+    render(<Infrastructure />);
     expect(await screen.findAllByText('Available')).toHaveLength(2);
     expect(
       screen.getByText('Security gate not configured'),
@@ -22,7 +22,7 @@ describe('infrastructure overview', () => {
         json: async () => ({ status: 'ok' }),
       })),
     );
-    render(<App />);
+    render(<Infrastructure />);
     expect(await screen.findByText('Unavailable')).toBeInTheDocument();
     expect(screen.getByText('Available')).toBeInTheDocument();
   });
@@ -32,7 +32,7 @@ describe('infrastructure overview', () => {
       json: async () => ({ status: 'ok' }),
     }));
     vi.stubGlobal('fetch', fetcher);
-    render(<App />);
+    render(<Infrastructure />);
     await screen.findAllByText('Available');
     fireEvent.click(screen.getByRole('button', { name: 'Refresh status' }));
     await screen.findAllByText('Available');

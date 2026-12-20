@@ -72,6 +72,8 @@ jobs:
           curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 2 http://localhost:5173/ | grep -F 'SecureFlow'
           curl --fail --silent --show-error http://localhost:5173/api/v1/health | python3 -c 'import json,sys; assert json.load(sys.stdin)["status"] == "ok"'
           curl --fail --silent --show-error http://localhost:5173/api/v1/ready | python3 -c 'import json,sys; assert json.load(sys.stdin)["status"] == "ok"'
+      - name: Verify login, project creation, and logout
+        run: python3 scripts/smoke_identity.py
       - name: Stop disposable stack
         if: always()
         run: docker compose down -v

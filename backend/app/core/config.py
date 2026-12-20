@@ -1,6 +1,7 @@
 from pathlib import Path
+from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -17,7 +18,36 @@ class Settings(BaseSettings):
     db_name: str = "secureflow"
     db_user: str = "secureflow"
     db_password: SecretStr = Field(min_length=1)
-    app_version: str = "0.1.0"
+    app_version: str = "0.2.0"
+    app_origin: str = "http://localhost:5173"
+    session_hours: int = Field(default=8, ge=1, le=24)
+    login_window_seconds: int = Field(default=900, ge=60, le=3600)
+    login_account_limit: int = Field(default=5, ge=1, le=20)
+    login_address_limit: int = Field(default=50, ge=5, le=500)
+
+    @model_validator(mode="after")
+    def validate_origin(self) -> "Settings":
+        parsed = urlsplit(self.app_origin)
+        if (
+            parsed.scheme not in {"http", "https"}
+            or not parsed.hostname
+            or parsed.username
+            or parsed.password
+            or parsed.path
+            or parsed.query
+            or parsed.fragment
+            or (
+                parsed.scheme == "http" and parsed.hostname not in {"localhost", "127.0.0.1", "::1"}
+            )
+        ):
+            raise ValueError(
+                "APP_ORIGIN must be an exact HTTPS origin or local loopback HTTP origin"
+            )
+        return self
+
+    @property
+    def secure_cookies(self) -> bool:
+        return self.app_origin.startswith("https://")
 
     def database_url(self) -> URL:
         # Construct the URL rather than interpolating potentially reserved characters.
