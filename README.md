@@ -2,7 +2,7 @@
 
 SecureFlow is an enterprise-inspired DevSecOps security engineering prototype that will normalize multi-scanner findings, evaluate contextual risk and versioned policies, and enforce release-specific deployment gates.
 
-**Status: Phase 7 — deployment policy and release gate.** SecureFlow supports authenticated sessions, project isolation, scoped integration credentials, five scanner categories, authenticated ingestion, normalized findings, contextual risk and versioned policy decisions with CLI exit-code enforcement. External deployment orchestration and dashboard views are not implemented yet.
+**Status: Phase 8 — security dashboard.** SecureFlow supports authenticated sessions, project isolation, scoped integration credentials, five scanner categories, authenticated ingestion, normalized findings, contextual risk and versioned policy decisions with CLI exit-code enforcement. The authenticated dashboard presents project-scoped evidence, contextual risk, gate history, policy versions and exceptions. External deployment orchestration is not implemented yet. See [dashboard guide](docs/dashboard.md).
 
 ## Start locally (Docker Compose)
 

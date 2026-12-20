@@ -40,6 +40,6 @@ Fingerprints use SHA-256 over the scanner category, rule ID, target, line, packa
 
 ## Trust boundaries
 
-Hash validation detects corruption, not malicious report fabrication. Integration users can submit false evidence; Git commit, image digest, rules hash and dates are caller labels. No release approval is made, no attestation is claimed and no uploaded file is executed. Operators must use trusted CI runners, protect credentials, review evidence, and avoid uploading sensitive path or package metadata. Raw local reports are not stored by the API; retain them under appropriate access/retention policies if needed. The existing dashboard has no scan-history UI yet.
+Hash validation detects corruption, not malicious report fabrication. Integration users can submit false evidence; Git commit, image digest, rules hash and dates are caller labels. No release approval is made, no attestation is claimed and no uploaded file is executed. Operators must use trusted CI runners, protect credentials, review evidence, and avoid uploading sensitive path or package metadata. Raw local reports are not stored by the API; retain them under appropriate access/retention policies if needed. The [dashboard](dashboard.md) provides scan history and normalized finding inspection.
 
 The ingestion transaction atomically stores scan, findings and audit event. Identical retries are safe even after ambiguous network errors. Migration 0003 adds the two tables without altering project identity. Downgrading removes scan history; back up before production migrations.

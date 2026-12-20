@@ -10,9 +10,7 @@ describe('infrastructure overview', () => {
     );
     render(<Infrastructure />);
     expect(await screen.findAllByText('Available')).toHaveLength(2);
-    expect(
-      screen.getByText('Security gate not configured'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Deployment gate')).toBeInTheDocument();
   });
   it('shows readiness failure separately from liveness', async () => {
     vi.stubGlobal(

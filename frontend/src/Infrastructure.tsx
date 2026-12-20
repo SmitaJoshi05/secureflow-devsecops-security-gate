@@ -49,7 +49,7 @@ export default function Infrastructure() {
         <div className="brand">
           <ShieldCheck size={26} aria-hidden="true" /> SecureFlow
         </div>
-        <span className="version">v0.2.0 · Identity</span>
+        <span className="version">v0.7.0 · Security workspace</span>
       </header>
       <main className="workspace">
         <section className="intro">
@@ -85,10 +85,10 @@ export default function Infrastructure() {
           </article>
         </div>
         <section className="notice">
-          <h2>Security gate not configured</h2>
+          <h2>Deployment gate</h2>
           <p>
-            Scanner integrations and deployment decisions are not enabled yet.
-            No deployment can be authorized by this foundation.
+            Availability is not a security decision. Open a project to inspect
+            scans, risk and recorded gate decisions.
           </p>
           <a href="/api/docs">View API documentation</a>
         </section>

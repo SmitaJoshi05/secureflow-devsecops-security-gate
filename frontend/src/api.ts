@@ -15,6 +15,7 @@ export type Project = {
   exposure: string;
   status: string;
   environments: string[];
+  default_branch?: string;
 };
 
 export class ApiError extends Error {

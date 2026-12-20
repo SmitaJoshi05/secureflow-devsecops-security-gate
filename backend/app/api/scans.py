@@ -1,14 +1,15 @@
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 
 from app.auth.access import DB, Human, Integration, audit, project_access, require_integration_scope
+from app.auth.security import now
 from app.models import Finding, ScanRun
 from app.scanning.normalize import normalize_bundle, read_json
-from app.schemas.scans import Bundle, FindingOut, ScanOut
+from app.schemas.scans import Bundle, FindingOut, Kind, ScanOut
 
 router = APIRouter(tags=["scans"])
 
@@ -62,6 +63,7 @@ def submit(
     if previous is not None:
         return existing(previous)
     scan = ScanRun(
+        created_at=now(),
         project_id=project_id,
         credential_id=integration.id,
         client_run_id=manifest.run_id,
@@ -109,15 +111,23 @@ def scans(
     db: DB,
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
+    status: Literal["complete", "error"] | None = None,
+    q: str | None = Query(None, max_length=255),
 ) -> list[ScanRun]:
     project_access(project_id, request, db, human)
+    query = select(ScanRun).where(ScanRun.project_id == project_id)
+    if status:
+        query = query.where(ScanRun.status == status)
+    if q:
+        query = query.where(
+            or_(
+                ScanRun.branch.icontains(q, autoescape=True),
+                ScanRun.commit_sha.icontains(q, autoescape=True),
+            )
+        )
     return list(
         db.scalars(
-            select(ScanRun)
-            .where(ScanRun.project_id == project_id)
-            .order_by(ScanRun.created_at.desc(), ScanRun.id)
-            .limit(limit)
-            .offset(offset)
+            query.order_by(ScanRun.created_at.desc(), ScanRun.id.desc()).limit(limit).offset(offset)
         )
     )
 
@@ -146,14 +156,22 @@ def findings(
     db: DB,
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
+    severity: Literal["critical", "high", "medium", "low", "info", "unknown"] | None = None,
+    category: Kind | None = None,
+    q: str | None = Query(None, max_length=160),
 ) -> list[Finding]:
     authorized_scan(project_id, scan_id, request, human, db)
-    return list(
-        db.scalars(
-            select(Finding)
-            .where(Finding.scan_id == scan_id)
-            .order_by(Finding.fingerprint)
-            .limit(limit)
-            .offset(offset)
+    query = select(Finding).where(Finding.scan_id == scan_id)
+    if severity:
+        query = query.where(Finding.severity == severity)
+    if category:
+        query = query.where(Finding.category == category)
+    if q:
+        query = query.where(
+            or_(
+                Finding.rule_id.icontains(q, autoescape=True),
+                Finding.target.icontains(q, autoescape=True),
+                Finding.package.icontains(q, autoescape=True),
+            )
         )
-    )
+    return list(db.scalars(query.order_by(Finding.fingerprint).limit(limit).offset(offset)))

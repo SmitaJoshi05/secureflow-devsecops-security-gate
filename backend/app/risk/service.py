@@ -11,6 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth.access import audit
+from app.auth.security import now
 from app.models import Finding, FindingRisk, Project, RiskAssessment, ScanRun
 from app.risk.scoring import (
     LEVELS,
@@ -67,6 +68,7 @@ def assess(
     else:
         risk_level = level(highest)
     assessment = RiskAssessment(
+        created_at=now(),
         scan_id=scan.id,
         model_version=MODEL_VERSION,
         context_sha256=key,

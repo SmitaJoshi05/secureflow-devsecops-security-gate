@@ -23,11 +23,17 @@ router = APIRouter(tags=["projects"])
 
 @router.get("/projects", response_model=list[ProjectOut])
 def projects(
-    human: Human, db: DB, limit: int = Query(50, ge=1, le=100), offset: int = Query(0, ge=0)
+    human: Human,
+    db: DB,
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    q: str | None = Query(None, max_length=160),
 ) -> list[Project]:
     query = select(Project)
     if human.user.role != "admin":
         query = query.join(ProjectMember).where(ProjectMember.user_id == human.user.id)
+    if q:
+        query = query.where(Project.name.icontains(q, autoescape=True))
     return list(
         db.scalars(query.order_by(Project.created_at, Project.id).limit(limit).offset(offset))
     )

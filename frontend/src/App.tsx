@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ArrowLeft, Folder, LogOut, ShieldCheck } from 'lucide-react';
 import { api, ApiError, type Project, type User } from './api';
 import Infrastructure from './Infrastructure';
+import ProjectWorkspace from './ProjectWorkspace';
 
 function Login({ onLogin }: { onLogin: (user: User) => void }) {
   const [busy, setBusy] = useState(false);
@@ -70,11 +71,20 @@ function Login({ onLogin }: { onLogin: (user: User) => void }) {
   );
 }
 
-function Projects({ user, onExpired }: { user: User; onExpired: () => void }) {
+function Projects({
+  user,
+  onExpired,
+  onSelect,
+}: {
+  user: User;
+  onExpired: () => void;
+  onSelect: (project: Project) => void;
+}) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [offset, setOffset] = useState(0);
+  const [search, setSearch] = useState('');
   const [error, setError] = useState('');
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -82,7 +92,7 @@ function Projects({ user, onExpired }: { user: User; onExpired: () => void }) {
       setError('');
       try {
         const data = await api<Project[]>(
-          `/projects?limit=50&offset=${offset}`,
+          `/projects?limit=50&offset=${offset}&q=${encodeURIComponent(search)}`,
           { signal },
         );
         if (!signal?.aborted) setProjects(data);
@@ -94,7 +104,7 @@ function Projects({ user, onExpired }: { user: User; onExpired: () => void }) {
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [offset, onExpired],
+    [offset, onExpired, search],
   );
   useEffect(() => {
     const controller = new AbortController();
@@ -133,7 +143,14 @@ function Projects({ user, onExpired }: { user: User; onExpired: () => void }) {
   return (
     <>
       <div className="section-heading">
-        <h1>Projects</h1>
+        <div>
+          <p className="breadcrumb">Security workspace</p>
+          <h1>Projects</h1>
+          <p>
+            Choose a project to inspect scan evidence, risk and release
+            decisions.
+          </p>
+        </div>
         <button onClick={() => void load()} disabled={loading}>
           Refresh
         </button>
@@ -183,6 +200,18 @@ function Projects({ user, onExpired }: { user: User; onExpired: () => void }) {
         </section>
       )}
       <section aria-live="polite" className="projects-list">
+        <label className="single-field">
+          Search projects
+          <input
+            value={search}
+            maxLength={160}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setOffset(0);
+            }}
+            placeholder="Search by project name"
+          />
+        </label>
         {loading ? (
           <p>Loading projects…</p>
         ) : projects.length === 0 ? (
@@ -202,6 +231,9 @@ function Projects({ user, onExpired }: { user: User; onExpired: () => void }) {
                   {project.status}
                 </p>
                 <p>{project.environments.join(', ')}</p>
+                <button className="primary" onClick={() => onSelect(project)}>
+                  Open workspace
+                </button>
               </article>
             ))}
           </div>
@@ -228,10 +260,14 @@ function Projects({ user, onExpired }: { user: User; onExpired: () => void }) {
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [initial, setInitial] = useState(true);
+  const [selected, setSelected] = useState<Project | null>(null);
   const [showStatus, setShowStatus] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const expired = useCallback(() => setUser(null), []);
+  const expired = useCallback(() => {
+    setUser(null);
+    setSelected(null);
+  }, []);
   useEffect(() => {
     const controller = new AbortController();
     void api<User>('/auth/me', { signal: controller.signal })
@@ -252,8 +288,9 @@ export default function App() {
     try {
       await api<void>('/auth/logout', { method: 'POST' });
       setUser(null);
+      setSelected(null);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 401) setUser(null);
+      if (err instanceof ApiError && err.status === 401) expired();
       else setError('Sign-out could not be confirmed. Try again.');
     } finally {
       setBusy(false);
@@ -283,7 +320,7 @@ export default function App() {
           )}
         </div>
       </header>
-      <main className="workspace">
+      <main className={selected && user ? 'dashboard-workspace' : 'workspace'}>
         {error && (
           <p role="alert" className="error">
             {error}
@@ -296,7 +333,21 @@ export default function App() {
             <p className="eyebrow">
               {user.display_name} · {user.role}
             </p>
-            <Projects user={user} onExpired={expired} />
+            {selected ? (
+              <ProjectWorkspace
+                key={selected.id}
+                project={selected}
+                user={user}
+                onExpired={expired}
+                onBack={() => setSelected(null)}
+              />
+            ) : (
+              <Projects
+                user={user}
+                onExpired={expired}
+                onSelect={setSelected}
+              />
+            )}
           </>
         ) : (
           <Login onLogin={setUser} />
