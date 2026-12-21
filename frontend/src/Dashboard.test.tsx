@@ -79,6 +79,30 @@ function open(role: User['role'] = 'admin', data = overview) {
   const expired = vi.fn();
   const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
     if (url.endsWith('/overview')) return response(data);
+    if (url.includes('/sboms/') && url.includes('/components?'))
+      return response([
+        {
+          id: 'pkg1',
+          name: 'example-package',
+          version: '1.0',
+          purl: 'pkg:pypi/example-package@1.0',
+          licenses: ['MIT'],
+          matched_findings: 1,
+        },
+      ]);
+    if (url.endsWith('/sboms'))
+      return response([
+        {
+          id: 'sbom1',
+          scan_id: scan.id,
+          format: 'cyclonedx',
+          spec_version: '1.6',
+          sha256: 'd'.repeat(64),
+          component_count: 1,
+          matched_count: 1,
+          created_at: scan.created_at,
+        },
+      ]);
     if (url.includes('/findings?')) return response([finding]);
     if (url.includes('/gate-policies/') && url.includes('/versions?'))
       return response(current.version ? [current] : []);
@@ -114,6 +138,31 @@ describe('security workspace', () => {
       ).toBe(true),
     );
     fireEvent.change(screen.getByLabelText('Search findings'), {
+      target: { value: 'example' },
+    });
+    await waitFor(() =>
+      expect(
+        fetcher.mock.calls.some(([url]) => url.includes('q=example')),
+      ).toBe(true),
+    );
+  });
+  it('opens scan-scoped inventory and applies component filters', async () => {
+    const { fetcher } = open('auditor');
+    await screen.findByRole('heading', { name: 'Latest scan evidence' });
+    fireEvent.click(screen.getByRole('button', { name: 'Software inventory' }));
+    expect(await screen.findByText('example-package')).toBeInTheDocument();
+    expect(screen.getByText('MIT')).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Matched findings only'));
+    await waitFor(() =>
+      expect(
+        fetcher.mock.calls.some(
+          ([url]) =>
+            url.includes('/sboms/sbom1/components?') &&
+            url.includes('matched=true'),
+        ),
+      ).toBe(true),
+    );
+    fireEvent.change(screen.getByLabelText('Search packages'), {
       target: { value: 'example' },
     });
     await waitFor(() =>

@@ -10,11 +10,14 @@ from app.models.identity import (
 )
 from app.models.project import Project
 from app.models.risk import FindingRisk, RiskAssessment
+from app.models.sbom import SBOM, Component
 from app.models.scan import Finding, ScanRun
 
 __all__ = [
     "AuditEvent",
     "Base",
+    "SBOM",
+    "Component",
     "GateDecision",
     "GateException",
     "GatePolicy",

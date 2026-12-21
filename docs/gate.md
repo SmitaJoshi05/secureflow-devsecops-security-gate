@@ -13,11 +13,12 @@ Policies are scoped to project and registered environment. Version 0 is the immu
 | staging | 50 | 75 | 24h | yes |
 | production | 40 | 65 | 24h | yes |
 
-A custom policy can change warning/blocking thresholds, maximum evidence age (1–168 hours), and require container scanning in lower environments. Warning threshold must be less than blocking threshold. The following hard blocks are independent of configuration or exceptions:
+A custom policy can change warning/blocking thresholds, maximum evidence age (1–168 hours), require container scanning in lower environments, and require a nonempty [SBOM inventory](sbom.md) with `require_sbom: true`. Existing and default policies keep SBOM optional. Warning threshold must be less than blocking threshold. The following hard blocks are independent of configuration or exceptions:
 
 - Any missing baseline source scanner (SAST, dependency, configuration or secrets), any selected scanner failure, or missing required container scan.
 - A critical scanner-severity finding, detected secret, or unknown scanner severity.
 - Missing or mismatched commit/branch or image identity, including missing required image identity; production must match the registered default branch.
+- Missing or empty SBOM inventory when required by the current policy.
 - Stale scan receipt or client finish timestamp, excessively future timestamps, inconsistent finding count or inactive/unregistered project context.
 
 The rule engine recomputes contextual scores from persisted findings using the current server-side project metadata and Phase 6 model, rather than trusting a stale or caller-selected risk assessment. Scores are per unique finding. The decision risk score is the maximum observed score, including excepted findings. A partial or blocked scan is never treated as safe because its maximum is low.

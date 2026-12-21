@@ -8,6 +8,7 @@ import {
   ShieldCheck,
   Scale,
   FileClock,
+  Package,
   Settings,
   RefreshCw,
 } from 'lucide-react';
@@ -21,6 +22,7 @@ import {
   RiskView,
   DecisionsView,
 } from './EvidenceViews';
+import InventoryView from './InventoryView';
 import { PoliciesView, ExceptionsView, SettingsView } from './ManagementViews';
 import { type Overview, type Scan, type Finding, date } from './security';
 
@@ -28,6 +30,7 @@ const nav = [
   ['overview', 'Overview', LayoutDashboard],
   ['scans', 'Scan history', ScanLine],
   ['findings', 'Findings', ListChecks],
+  ['inventory', 'Software inventory', Package],
   ['risk', 'Risk assessments', Gauge],
   ['decisions', 'Gate decisions', ShieldCheck],
   ['policies', 'Security policies', Scale],
@@ -60,7 +63,12 @@ export default function ProjectWorkspace({
   const scan = chosenScan ?? overview.data?.latest_scan ?? null;
   const scanProps = scan ? { project, user, scan, onExpired } : null;
   function navigate(next: View) {
-    if (scan && ['findings', 'risk', 'decisions', 'exceptions'].includes(next))
+    if (
+      scan &&
+      ['findings', 'risk', 'decisions', 'exceptions', 'inventory'].includes(
+        next,
+      )
+    )
       setChosenScan(scan);
     setView(next);
   }
@@ -120,7 +128,9 @@ export default function ProjectWorkspace({
             </button>
           </div>
         </div>
-        {['findings', 'risk', 'decisions', 'exceptions'].includes(view) && (
+        {['findings', 'risk', 'decisions', 'exceptions', 'inventory'].includes(
+          view,
+        ) && (
           <div className="selected-scan">
             <div>
               <span className="muted">Selected scan</span>
@@ -185,7 +195,9 @@ export default function ProjectWorkspace({
             }}
           />
         )}
-        {['findings', 'risk', 'decisions', 'exceptions'].includes(view) &&
+        {['findings', 'risk', 'decisions', 'exceptions', 'inventory'].includes(
+          view,
+        ) &&
           !scanProps && (
             <section className="panel">
               <RequestState {...overview} />
@@ -205,6 +217,9 @@ export default function ProjectWorkspace({
               setView('exceptions');
             }}
           />
+        )}
+        {view === 'inventory' && scanProps && (
+          <InventoryView key={scanProps.scan.id} {...scanProps} />
         )}
         {view === 'risk' && scanProps && (
           <RiskView

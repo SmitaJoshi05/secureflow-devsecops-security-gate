@@ -21,6 +21,7 @@ class PolicyRules(Input):
     block_at: Annotated[StrictInt, Field(ge=1, le=100)]
     max_age_hours: Annotated[StrictInt, Field(ge=1, le=168)]
     require_container: StrictBool = False
+    require_sbom: StrictBool = False
 
     @model_validator(mode="after")
     def thresholds(self) -> "PolicyRules":

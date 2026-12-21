@@ -4,6 +4,7 @@ Sign in at the local SecureFlow frontend and open an authorized project. The wor
 
 - **Overview:** total recorded scans; unique findings, severity distribution, scanner coverage, latest risk assessment, and gate decision counts for the latest received scan. Missing evidence is displayed as missing, not as a passing score.
 - **Scan history:** server-side branch/commit and status filters and pagination. Select a scan to inspect its metadata and findings.
+- **Software inventory:** select a CycloneDX or SPDX inventory, inspect normalized components, licenses, exact name/version finding matches, and filter/package-search. See [SBOM guide](sbom.md).
 - **Findings:** normalized evidence by severity, category and literal rule/file/package search. Inspect fingerprints, occurrence counts, CVSS and available remediation versions.
 - **Risk assessments:** review persisted contextual assessments, ranked findings and score rationale. Admins and analysts can calculate a new snapshot for a configured environment.
 - **Gate decisions:** review historical evaluation outcomes, reasons, policy version, release identity, coverage and expiry. A stored PASS is not an authorization to deploy.

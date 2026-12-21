@@ -43,6 +43,8 @@ flowchart TD
 
 The workflow runs no release deployment and performs no registry push. The handoff step is an explicit no-op placeholder depending on successful earlier steps, not an externally enforced deployment authorization. The repository environment records workflow job activity, not proof of a software deployment. The selected environment is passed to SecureFlow and is independent of the fixed GitHub environment used to protect credentials.
 
+The Phase 10 workflow also generates both CycloneDX and SPDX documents for the exact backend archive before credentials are exposed, submits them for the stored scan, and refuses to evaluate the gate unless both uploads return nonempty inventory counts. See [SBOM guide](sbom.md).
+
 ## Enforcement and outputs
 
 | Adapter exit | Meaning | CI behavior |

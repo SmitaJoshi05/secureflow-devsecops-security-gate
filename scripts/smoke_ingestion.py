@@ -23,6 +23,7 @@ from app.auth.security import digest, hash_password
 from app.core.config import Settings
 from app.main import create_app
 from app.models import Finding, FindingRisk, GateDecision, IntegrationCredential, Project, RiskAssessment, ScanRun, User
+from app.models.sbom import SBOM, Component
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -119,6 +120,7 @@ def smoke(bundle: Path, cli_python: str) -> None:
                           "SECUREFLOW_PROJECT_ID": str(pid)}
                 ci_args = [cli_python, str(ROOT / "scripts/ci_gate.py"),
                            "--bundle", str(bundle), "--archive", str(archive),
+                           "--sbom-dir", str(bundle) + ".sbom",
                            "--commit", manifest["commit_sha"], "--branch", manifest["branch"],
                            "--environment", "development", "--report", str(summary)]
                 ci_gate = subprocess.run(ci_args, env=ci_env, cwd=ROOT, capture_output=True,
@@ -128,6 +130,13 @@ def smoke(bundle: Path, cli_python: str) -> None:
                 assert report["decision"] == "BLOCK" and report["scan_id"] == result["scan_id"]
                 assert report["archive_sha256"] == manifest["archive_sha256"]
                 assert raw not in summary.read_text()
+                assert report["sbom_formats"] == "cyclonedx, spdx"
+                with Session(engine) as db:
+                    inventories = list(db.scalars(select(SBOM)))
+                    assert {item.format for item in inventories} == {"cyclonedx", "spdx"}
+                    assert all(item.component_count > 0 for item in inventories)
+                    assert db.scalar(select(func.count()).select_from(Component)) >= 2
+                print("Real Syft CycloneDX and SPDX inventories submitted and matched to release")
                 denied = subprocess.run(ci_args, env={**ci_env, "SECUREFLOW_TOKEN": "sfci_" + "x" * 43},
                                         cwd=ROOT, capture_output=True, text=True, timeout=180)
                 assert denied.returncode == 3

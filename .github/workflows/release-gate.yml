@@ -50,6 +50,7 @@ jobs:
           python -m pip install -r cli/requirements.txt
           python -m pip install --no-deps -e ./cli
           bash scripts/install_scanners_linux.sh "$RUNNER_TEMP/secureflow-scanners"
+          bash scripts/install_syft_linux.sh "$RUNNER_TEMP/secureflow-scanners/bin"
           printf '%s\n' "$RUNNER_TEMP/secureflow-scanners/bin" "$RUNNER_TEMP/secureflow-scanners/semgrep-env/bin" >> "$GITHUB_PATH"
       - name: Build immutable backend release candidate
         shell: bash
@@ -73,6 +74,13 @@ jobs:
             --cache "$RUNNER_TEMP/secureflow-trivy" \
             --image-archive "$RUNNER_TEMP/secureflow-candidate.tar" \
             --commit "$GITHUB_SHA" --branch "$GITHUB_REF_NAME"
+      - name: Generate SBOM for exact candidate archive
+        shell: bash
+        run: |
+          "$SECUREFLOW_CLI_PYTHON" scripts/sbom.py generate \
+            --archive "$RUNNER_TEMP/secureflow-candidate.tar" \
+            --output "$RUNNER_TEMP/secureflow-release-sbom" \
+            --commit "$GITHUB_SHA" --branch "$GITHUB_REF_NAME"
       - name: Submit evidence and enforce current gate policy
         shell: bash
         env:
@@ -84,6 +92,7 @@ jobs:
           set -euo pipefail
           "$SECUREFLOW_CLI_PYTHON" scripts/ci_gate.py \
             --bundle "$RUNNER_TEMP/secureflow-release-evidence" \
+            --sbom-dir "$RUNNER_TEMP/secureflow-release-sbom" \
             --archive "$RUNNER_TEMP/secureflow-candidate.tar" \
             --commit "$GITHUB_SHA" --branch "$GITHUB_REF_NAME" \
             --environment "$RELEASE_ENVIRONMENT" \
@@ -111,6 +120,6 @@ jobs:
         if: always()
         shell: bash
         run: |
-          rm -rf -- "$RUNNER_TEMP/secureflow-release-evidence" "$RUNNER_TEMP/secureflow-source"
+          rm -rf -- "$RUNNER_TEMP/secureflow-release-evidence" "$RUNNER_TEMP/secureflow-source" "$RUNNER_TEMP/secureflow-release-sbom"
           rm -f -- "$RUNNER_TEMP/secureflow-candidate.tar"
           docker image rm "secureflow-candidate:$GITHUB_SHA" >/dev/null 2>&1 || true

@@ -116,6 +116,29 @@ class GateAdapterTests(unittest.TestCase):
                 ])
                 self.assertEqual((rc, report["decision"]), (3, "ERROR"))
 
+    def test_sbom_required_by_pipeline_fails_before_gate(self):
+        with patch.object(ci_gate.subprocess, "run", return_value=subprocess.CompletedProcess(
+            [], 0, stdout=json.dumps({"inventories": [{"format": "cyclonedx", "component_count": 5},
+                {"format": "spdx", "component_count": 0}]}), stderr="",
+        )):
+            (rc, report), invoked = self.evaluate([
+                (0, self.manifest), (0, self.submission),
+            ], sbom_dir=self.bundle)
+        self.assertEqual((rc, report["stage"]), (3, "sbom"))
+        self.assertEqual(invoked.call_count, 2)
+
+    def test_two_nonempty_inventories_allow_gate_evaluation(self):
+        with patch.object(ci_gate.subprocess, "run", return_value=subprocess.CompletedProcess(
+            [], 0, stdout=json.dumps({"inventories": [{"format": "cyclonedx", "component_count": 5},
+                {"format": "spdx", "component_count": 5}]}), stderr="",
+        )):
+            (rc, report), invoked = self.evaluate([
+                (0, self.manifest), (0, self.submission), (0, self.decision),
+            ], sbom_dir=self.bundle)
+        self.assertEqual((rc, report["decision"]), (0, "PASS"))
+        self.assertEqual(invoked.call_count, 3)
+        self.assertEqual(report["sbom_formats"], "cyclonedx, spdx")
+
     def test_transport_timeout_fails_closed(self):
         (rc, report), _ = self.evaluate([
             (0, self.manifest), (0, self.submission),

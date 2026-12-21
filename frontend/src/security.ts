@@ -114,6 +114,7 @@ export type Rules = {
   block_at: number;
   max_age_hours: number;
   require_container: boolean;
+  require_sbom?: boolean;
 };
 export type Policy = {
   project_id: string;

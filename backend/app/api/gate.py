@@ -18,6 +18,7 @@ from app.auth.access import (
 from app.auth.security import now
 from app.gate.engine import GATE_VERSION, default_policy, evaluate, protected_finding
 from app.models import Finding, GateDecision, GateException, GatePolicy, Project, ScanRun
+from app.models.sbom import SBOM
 from app.risk.scoring import MODEL_VERSION
 from app.schemas.gate import (
     DecisionOut,
@@ -301,7 +302,18 @@ def decide(
             .order_by(GateException.id)
         )
     )
-    result = evaluate(project, scan, payload, policy.rules, findings, active, policy.version, stamp)
+    inventories = list(db.scalars(select(SBOM).where(SBOM.scan_id == scan_id)))
+    result = evaluate(
+        project,
+        scan,
+        payload,
+        policy.rules,
+        findings,
+        active,
+        policy.version,
+        stamp,
+        sbom_present=any(item.component_count > 0 for item in inventories),
+    )
     row = GateDecision(
         project_id=project_id,
         scan_id=scan_id,
@@ -317,6 +329,14 @@ def decide(
             "exposure": project.exposure,
             "default_branch": project.default_branch,
             "bundle_sha256": scan.bundle_sha256,
+            "sboms": [
+                {
+                    "format": item.format,
+                    "sha256": item.sha256,
+                    "component_count": item.component_count,
+                }
+                for item in sorted(inventories, key=lambda item: item.format)
+            ],
         },
         decision=result.decision,
         risk_score=result.score,

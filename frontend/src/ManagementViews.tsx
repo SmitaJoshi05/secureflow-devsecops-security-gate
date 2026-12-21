@@ -46,6 +46,7 @@ export function PoliciesView({ project, user, onExpired }: Props) {
           block_at: block,
           max_age_hours: Number(values.get('max_age_hours')),
           require_container: values.has('require_container'),
+          require_sbom: values.has('require_sbom'),
         }),
       },
       'New policy version created.',
@@ -117,6 +118,10 @@ export function PoliciesView({ project, user, onExpired }: Props) {
                 : 'Required when the release includes an image'}
               .
             </p>
+            <p>
+              SBOM evidence:{' '}
+              {policy.rules.require_sbom ? 'Required' : 'Optional'}.
+            </p>
             {user.role === 'admin' && project.status === 'active' && (
               <form
                 key={`${environment}-${policy.version}`}
@@ -171,6 +176,14 @@ export function PoliciesView({ project, user, onExpired }: Props) {
                     defaultChecked={policy.rules.require_container}
                   />{' '}
                   Require container evidence
+                </label>
+                <label className="check-label">
+                  <input
+                    type="checkbox"
+                    name="require_sbom"
+                    defaultChecked={policy.rules.require_sbom ?? false}
+                  />{' '}
+                  Require nonempty SBOM evidence
                 </label>
                 <button className="primary" disabled={action.busy}>
                   Create policy version

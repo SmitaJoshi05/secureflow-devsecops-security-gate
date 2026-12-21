@@ -114,6 +114,7 @@ jobs:
         run: |
           printf 'SECUREFLOW_CLI_PYTHON=%s\n' "$(command -v python)" >> "$GITHUB_ENV"
           bash scripts/install_scanners_linux.sh "$RUNNER_TEMP/secureflow-scanners"
+          bash scripts/install_syft_linux.sh "$RUNNER_TEMP/secureflow-scanners/bin"
           printf '%s\n' "$RUNNER_TEMP/secureflow-scanners/bin" "$RUNNER_TEMP/secureflow-scanners/semgrep-env/bin" >> "$GITHUB_PATH"
       - name: Real scanner smoke test
         working-directory: cli
@@ -121,6 +122,12 @@ jobs:
           export SECUREFLOW_TEST_TRIVY_CACHE="$RUNNER_TEMP/secureflow-trivy"
           export SECUREFLOW_LIVE_BUNDLE="$RUNNER_TEMP/secureflow-live-bundle"
           "$SECUREFLOW_CLI_PYTHON" -m pytest -q -m live
+      - name: Generate real CycloneDX and SPDX inventory for scanner fixture
+        run: |
+          "$SECUREFLOW_CLI_PYTHON" scripts/sbom.py generate \
+            --archive "$RUNNER_TEMP/secureflow-live-bundle.tar" \
+            --output "$RUNNER_TEMP/secureflow-live-bundle.sbom" \
+            --commit "$(printf 'a%.0s' {1..40})" --branch main
       - name: Submit, assess and gate real scanner evidence in disposable backend
         run: |
           "$SECUREFLOW_CLI_PYTHON" -m venv "$RUNNER_TEMP/secureflow-backend"
@@ -138,7 +145,11 @@ jobs:
             --cache "$RUNNER_TEMP/secureflow-trivy" \
             --commit "$GITHUB_SHA" --branch "$GITHUB_REF_NAME" \
             --timeout 120
+          "$SECUREFLOW_CLI_PYTHON" scripts/sbom.py generate \
+            --target "$RUNNER_TEMP/secureflow-pr-source" \
+            --output "$RUNNER_TEMP/secureflow-pr-sbom" \
+            --commit "$GITHUB_SHA" --branch "$GITHUB_REF_NAME"
           printf '%s\n' '## Source scan collection' 'Four scanner categories collected for tracked backend and frontend. This is not a release decision.' >> "$GITHUB_STEP_SUMMARY"
       - name: Remove temporary source and scanner evidence
         if: always()
-        run: rm -rf -- "$RUNNER_TEMP/secureflow-pr-source" "$RUNNER_TEMP/secureflow-pr-evidence" "$RUNNER_TEMP/secureflow-live-bundle" "$RUNNER_TEMP/secureflow-live-bundle.tar"
+        run: rm -rf -- "$RUNNER_TEMP/secureflow-pr-source" "$RUNNER_TEMP/secureflow-pr-evidence" "$RUNNER_TEMP/secureflow-live-bundle" "$RUNNER_TEMP/secureflow-live-bundle.tar" "$RUNNER_TEMP/secureflow-live-bundle.sbom" "$RUNNER_TEMP/secureflow-pr-sbom"

@@ -9,7 +9,7 @@ from app.models import Finding, GateException, Project, ScanRun
 from app.risk.scoring import SOURCE_KINDS, Context, coverage, score_finding
 from app.schemas.gate import PolicyRules, Release
 
-GATE_VERSION = "secureflow-gate-v1"
+GATE_VERSION = "secureflow-gate-v2"
 
 
 def utc(value: datetime) -> datetime:
@@ -54,6 +54,7 @@ def evaluate(
     exceptions: list[GateException],
     version: int,
     now: datetime,
+    sbom_present: bool = False,
 ) -> Outcome:
     reasons: dict[str, dict[str, Any]] = {}
 
@@ -77,6 +78,9 @@ def evaluate(
             result["applied_exception_ids"].append(str(exception_id))
 
     state, states = coverage(scan.executions, scan.status)
+    states["sbom"] = "complete" if sbom_present else "not_requested"
+    if rules.require_sbom and not sbom_present:
+        add("missing_sbom", "BLOCK")
     required = set(SOURCE_KINDS)
     # Production and staging require a container independently of any custom policy.
     if (

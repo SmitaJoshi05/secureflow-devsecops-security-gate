@@ -33,7 +33,7 @@ def invoke(args, env):
     return result.returncode, json.loads(result.stdout)
 
 
-def evaluate(bundle, archive, commit, branch, environment, env):
+def evaluate(bundle, archive, commit, branch, environment, env, sbom_dir=None):
     """Return a minimal allowlisted audit record and exact CI exit code."""
     report = {"decision": "ERROR", "stage": "configuration", "exit_code": 3}
     try:
@@ -71,6 +71,22 @@ def evaluate(bundle, archive, commit, branch, environment, env):
             raise ValueError("Submission failed")
         scan_id = str(UUID(submitted["scan_id"]))
         report["scan_id"] = scan_id
+        if sbom_dir is not None:
+            report["stage"] = "sbom"
+            args = [sys.executable, str(Path(__file__).with_name("sbom.py")), "submit",
+                    "--directory", str(sbom_dir), "--server", server, "--project", project,
+                    "--scan", scan_id, "--commit", commit, "--branch", branch]
+            if archive_sha is not None:
+                args += ["--archive-sha256", archive_sha]
+            uploaded = subprocess.run(args, env=env, capture_output=True, text=True, timeout=200)
+            result = json.loads(uploaded.stdout)
+            entries = result["inventories"]
+            if (uploaded.returncode != 0 or len(entries) != 2
+                    or {item["format"] for item in entries} != {"cyclonedx", "spdx"}
+                    or any(type(item["component_count"]) is not int or item["component_count"] <= 0
+                           for item in entries)):
+                raise ValueError("SBOM submission incomplete")
+            report["sbom_formats"] = "cyclonedx, spdx"
         report["stage"] = "gate"
         args = ["gate", scan_id, *common, "--environment", environment,
                 "--commit", commit, "--branch", branch, "--fail-on-warn"]
@@ -107,13 +123,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bundle", required=True, type=Path)
     parser.add_argument("--archive", type=Path)
+    parser.add_argument("--sbom-dir", type=Path)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--branch", required=True)
     parser.add_argument("--environment", required=True, choices=sorted(ENVIRONMENTS))
     parser.add_argument("--report", required=True, type=Path)
     args = parser.parse_args()
     rc, record = evaluate(args.bundle, args.archive, args.commit, args.branch,
-                          args.environment, dict(os.environ))
+                          args.environment, dict(os.environ), args.sbom_dir)
     # A failed report write is also a failed job. Never publish raw scan artifacts.
     args.report.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     print(f"SecureFlow gate: {record['decision']} (stage: {record['stage']}, exit: {rc})")
