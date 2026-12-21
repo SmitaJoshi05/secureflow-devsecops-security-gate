@@ -4,7 +4,7 @@
 
 SecureFlow is a locally runnable security engineering prototype that turns SAST, dependency, container, configuration and secret scanner reports into auditable deployment decisions. It combines a Python CLI, an authenticated API and a React security workspace to illustrate how security checks become part of a CI/CD release workflow, instead of isolated scanner reports.
 
-**Project status:** Phase 14 — documentation and portfolio readiness. The complete development implementation is on `develop/secureflow` pending final verification and merge approval. This is not a certified production platform or a service that deploys applications.
+**Project status:** Phase 15 — final verification and GitHub delivery. The completed portfolio candidate has passed the full verification workflow and is on `develop/secureflow` awaiting explicit merge approval. See the [final verification report](docs/final-verification.md). This is not a certified production platform or a service that deploys applications.
 
 ![SecureFlow project dashboard showing synthetic scan observations and risk](docs/screenshots/dashboard.jpg)
 
@@ -135,6 +135,7 @@ Prerequisites: Docker Engine with Compose v2 and Git.
 ```bash
 git clone https://github.com/SmitaJoshi05/secureflow-devsecops-security-gate.git
 cd secureflow-devsecops-security-gate
+# Before the approved merge only; after merge remain on main.
 git switch develop/secureflow
 cp .env.example .env
 # Edit .env to use a unique DB_PASSWORD.
@@ -202,7 +203,7 @@ Actual browser captures of the running React/FastAPI application using a disposa
 
 ## Tests and verification
 
-Phase 13 regression verification: **106 backend, 38 CLI non-live, 20 CI adapter/script, 15 frontend tests (179 local tests)**. PostgreSQL, frontend, Compose smoke and real scanner/release simulation passed in [Actions run 50822043131](https://github.com/SmitaJoshi05/secureflow-devsecops-security-gate/actions/runs/50822043131). This is a dated result for that implementation, not an assertion that every future commit passes.
+Verified regression baseline: **106 backend, 38 CLI non-live, 20 CI adapter/script, 15 frontend tests (179 local tests)**. PostgreSQL, frontend, Compose smoke and real scanner/release simulation passed in [Actions run 50822043131](https://github.com/SmitaJoshi05/secureflow-devsecops-security-gate/actions/runs/50822043131) and were repeated on the documented candidate in [run 50847019667](https://github.com/SmitaJoshi05/secureflow-devsecops-security-gate/actions/runs/50847019667). The latter also passed the live scanner test (180 automated tests including the live test). These are dated results, not an assertion that every future commit passes.
 
 ```bash
 # Backend, in a Python 3.12 venv
@@ -234,7 +235,7 @@ Backend tests default to isolated SQLite. Set `TEST_DATABASE_URL` only to a disp
 
 ## Documentation
 
-[Architecture](docs/architecture.md) · [Threat model](docs/threat-model.md) · [Database](docs/database.md) · [API](docs/api.md) · [Risk scoring](docs/risk.md) · [Policy engine](docs/gate.md) · [CI/CD](docs/cicd.md) · [Deployment](docs/deployment.md) · [Identity](docs/identity.md) · [Dashboard](docs/dashboard.md) · [SBOM](docs/sbom.md) · [Scanner setup](docs/scanning.md) · [Ingestion](docs/ingestion.md) · [Security hardening](docs/security-hardening.md)
+[Architecture](docs/architecture.md) · [Threat model](docs/threat-model.md) · [Database](docs/database.md) · [API](docs/api.md) · [Risk scoring](docs/risk.md) · [Policy engine](docs/gate.md) · [CI/CD](docs/cicd.md) · [Deployment](docs/deployment.md) · [Identity](docs/identity.md) · [Dashboard](docs/dashboard.md) · [SBOM](docs/sbom.md) · [Scanner setup](docs/scanning.md) · [Ingestion](docs/ingestion.md) · [Security hardening](docs/security-hardening.md) · [Final verification](docs/final-verification.md)
 
 See [SECURITY.md](SECURITY.md) for private vulnerability reporting and [CONTRIBUTING.md](CONTRIBUTING.md) for development guidelines.
 
