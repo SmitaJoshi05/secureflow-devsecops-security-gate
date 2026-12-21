@@ -2,7 +2,7 @@
 
 SecureFlow is an enterprise-inspired DevSecOps security engineering prototype that will normalize multi-scanner findings, evaluate contextual risk and versioned policies, and enforce release-specific deployment gates.
 
-**Status: Phase 8 — security dashboard.** SecureFlow supports authenticated sessions, project isolation, scoped integration credentials, five scanner categories, authenticated ingestion, normalized findings, contextual risk and versioned policy decisions with CLI exit-code enforcement. The authenticated dashboard presents project-scoped evidence, contextual risk, gate history, policy versions and exceptions. External deployment orchestration is not implemented yet. See [dashboard guide](docs/dashboard.md).
+**Status: Phase 9 — CI/CD security gate integration.** SecureFlow supports authenticated sessions, project isolation, scoped integration credentials, five scanner categories, authenticated ingestion, normalized findings, contextual risk and versioned policy decisions with CLI exit-code enforcement. The authenticated dashboard presents project-scoped evidence, contextual risk, gate history, policy versions and exceptions. GitHub Actions now includes credential-free source scanning and a protected, fail-closed backend release-gate workflow. A real deployment target and protected environment configuration remain operator responsibilities. See [dashboard guide](docs/dashboard.md) and [CI/CD integration](docs/cicd.md).
 
 ## Start locally (Docker Compose)
 
@@ -74,6 +74,10 @@ npm run build
 ## Security scanner CLI
 
 See the [scanner setup and usage guide](docs/scanning.md) for pinned scanner installation, demonstrations, test instructions, and report semantics. Collection runs locally rather than inside the backend. See [report ingestion and finding normalization](docs/ingestion.md) to submit and inspect scan history. See [risk prioritization](docs/risk.md) for contextual scores, explanations and assessment APIs. Successful collection, ingestion or assessment is **not** a deployment approval. Use the [release gate](docs/gate.md) to obtain a fresh policy decision and enforce its exit code in CI.
+
+## CI/CD security gate
+
+See [GitHub Actions integration](docs/cicd.md) for the credential-free push/PR checks, protected manual release workflow, environment setup, strict exit codes and audit summary. The protected workflow does not deploy or push an image; an actual deployment must enforce a fresh PASS for its exact artifact.
 
 ## Architecture
 

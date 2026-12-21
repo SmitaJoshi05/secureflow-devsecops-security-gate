@@ -60,6 +60,7 @@ def test_real_scanners(tmp_path: Path) -> None:
 
     if destination := os.environ.get("SECUREFLOW_LIVE_BUNDLE"):
         shutil.copytree(output, destination)
+        shutil.copyfile(archive, destination + ".tar")
 
     clean = tmp_path / "clean"
     shutil.copytree(ROOT / "examples/demo-application/clean", clean)

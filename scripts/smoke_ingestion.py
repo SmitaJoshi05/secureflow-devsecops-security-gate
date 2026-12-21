@@ -111,6 +111,30 @@ def smoke(bundle: Path, cli_python: str) -> None:
                 assert "secret_detected" in {r["code"] for r in decision["reasons"]}
                 with Session(engine) as db:
                     assert db.scalar(select(func.count()).select_from(GateDecision)) == 1
+                # Exercise the same fail-closed adapter used by the protected workflow.
+                # The live scanner test retained the exact archive it scanned.
+                archive = Path(str(bundle) + ".tar")
+                summary = Path(tmp) / "gate-summary.json"
+                ci_env = {**env, "SECUREFLOW_URL": origin,
+                          "SECUREFLOW_PROJECT_ID": str(pid)}
+                ci_args = [cli_python, str(ROOT / "scripts/ci_gate.py"),
+                           "--bundle", str(bundle), "--archive", str(archive),
+                           "--commit", manifest["commit_sha"], "--branch", manifest["branch"],
+                           "--environment", "development", "--report", str(summary)]
+                ci_gate = subprocess.run(ci_args, env=ci_env, cwd=ROOT, capture_output=True,
+                                         text=True, timeout=180)
+                assert ci_gate.returncode == 2, ci_gate.stdout
+                report = json.loads(summary.read_text())
+                assert report["decision"] == "BLOCK" and report["scan_id"] == result["scan_id"]
+                assert report["archive_sha256"] == manifest["archive_sha256"]
+                assert raw not in summary.read_text()
+                denied = subprocess.run(ci_args, env={**ci_env, "SECUREFLOW_TOKEN": "sfci_" + "x" * 43},
+                                        cwd=ROOT, capture_output=True, text=True, timeout=180)
+                assert denied.returncode == 3
+                assert json.loads(summary.read_text())["decision"] == "ERROR"
+                with Session(engine) as db:
+                    assert db.scalar(select(func.count()).select_from(GateDecision)) == 2
+                print("CI adapter refused vulnerable evidence (exit 2) and invalid credential (exit 3)")
                 print("Deployment gate blocked real scanner fixture; CLI exit 2")
                 print(f"Contextual risk assessment passed: {assessment['risk_score']}/100, {assessment['risk_level']}, replay safe")
                 print(f"Real CLI-to-API ingestion passed: {result['finding_count']} unique findings, five categories, replay safe")
