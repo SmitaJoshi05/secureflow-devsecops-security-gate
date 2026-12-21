@@ -90,6 +90,7 @@ jobs:
           RELEASE_ENVIRONMENT: ${{ inputs.deployment_environment }}
         run: |
           set -euo pipefail
+          [[ "$SECUREFLOW_URL" == https://* ]]
           "$SECUREFLOW_CLI_PYTHON" scripts/ci_gate.py \
             --bundle "$RUNNER_TEMP/secureflow-release-evidence" \
             --sbom-dir "$RUNNER_TEMP/secureflow-release-sbom" \
@@ -97,6 +98,22 @@ jobs:
             --commit "$GITHUB_SHA" --branch "$GITHUB_REF_NAME" \
             --environment "$RELEASE_ENVIRONMENT" \
             --report "$RUNNER_TEMP/secureflow-gate-summary.json"
+      - name: Verify exact candidate and unexpired PASS for simulated handoff
+        if: success()
+        shell: bash
+        env:
+          SECUREFLOW_PROJECT_ID: ${{ vars.SECUREFLOW_PROJECT_ID }}
+          RELEASE_ENVIRONMENT: ${{ inputs.deployment_environment }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$GITHUB_REF" == refs/heads/main ]]
+          "$SECUREFLOW_CLI_PYTHON" scripts/release_handoff.py \
+            --report "$RUNNER_TEMP/secureflow-gate-summary.json" \
+            --archive "$RUNNER_TEMP/secureflow-candidate.tar" \
+            --commit "$GITHUB_SHA" --branch "$GITHUB_REF_NAME" \
+            --environment "$RELEASE_ENVIRONMENT" --project "$SECUREFLOW_PROJECT_ID" \
+            --receipt "$RUNNER_TEMP/secureflow-handoff.json"
+          printf '%s\n' '**Simulated handoff permitted** — exact archive verified; no deployment.' >> "$GITHUB_STEP_SUMMARY"
       - name: Record earlier pipeline failure
         if: failure()
         shell: bash
@@ -105,6 +122,7 @@ jobs:
             printf '%s\n' '{"decision":"ERROR","stage":"pipeline","exit_code":3}' > "$RUNNER_TEMP/secureflow-gate-summary.json"
             printf '%s\n' '## SecureFlow release gate' '**ERROR** — build, collection or gate failed before evaluation.' >> "$GITHUB_STEP_SUMMARY"
           fi
+          printf '%s\n' '**Handoff not permitted:** pipeline failed.' >> "$GITHUB_STEP_SUMMARY"
       - name: Publish release-gate summary
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -113,13 +131,10 @@ jobs:
           path: ${{ runner.temp }}/secureflow-gate-summary.json
           if-no-files-found: warn
           retention-days: 7
-      - name: Release handoff permitted
-        if: success()
-        run: echo "PASS evaluated for this exact backend archive. No deployment target configured."
       - name: Remove local evidence and image
         if: always()
         shell: bash
         run: |
           rm -rf -- "$RUNNER_TEMP/secureflow-release-evidence" "$RUNNER_TEMP/secureflow-source" "$RUNNER_TEMP/secureflow-release-sbom"
-          rm -f -- "$RUNNER_TEMP/secureflow-candidate.tar"
+          rm -f -- "$RUNNER_TEMP/secureflow-candidate.tar" "$RUNNER_TEMP/secureflow-handoff.json"
           docker image rm "secureflow-candidate:$GITHUB_SHA" >/dev/null 2>&1 || true

@@ -143,6 +143,67 @@ def smoke(bundle: Path, cli_python: str) -> None:
                 assert json.loads(summary.read_text())["decision"] == "ERROR"
                 with Session(engine) as db:
                     assert db.scalar(select(func.count()).select_from(GateDecision)) == 2
+                # A real clean five-category scan and its separately cataloged archive
+                # traverse the same HTTP APIs and strict adapter, with no policy waiver.
+                clean_bundle = Path(str(bundle) + ".clean")
+                clean_archive = Path(str(clean_bundle) + ".tar")
+                clean_manifest = json.loads((clean_bundle / "manifest.json").read_text())
+                clean_args = [
+                    cli_python, str(ROOT / "scripts/ci_gate.py"),
+                    "--bundle", str(clean_bundle), "--archive", str(clean_archive),
+                    "--sbom-dir", str(clean_bundle) + ".sbom",
+                    "--commit", clean_manifest["commit_sha"], "--branch", clean_manifest["branch"],
+                    "--environment", "development", "--report", str(summary),
+                ]
+                receipt = Path(tmp) / "simulated-handoff.json"
+                handoff_args = [
+                    cli_python, str(ROOT / "scripts/release_handoff.py"),
+                    "--report", str(summary), "--archive", str(clean_archive),
+                    "--commit", clean_manifest["commit_sha"], "--branch", clean_manifest["branch"],
+                    "--environment", "development", "--project", str(pid),
+                    "--receipt", str(receipt),
+                ]
+                # ERROR and BLOCK must never create a simulated handoff receipt.
+                forbidden = subprocess.run(handoff_args, cwd=ROOT, capture_output=True,
+                                           text=True, timeout=30)
+                assert forbidden.returncode == 3 and not receipt.exists()
+                blocked_args = [*handoff_args]
+                for flag, value in (("--archive", str(archive)), ("--commit", manifest["commit_sha"])):
+                    blocked_args[blocked_args.index(flag) + 1] = value
+                # Re-evaluate the vulnerable candidate before checking a matching BLOCK.
+                blocked = subprocess.run(ci_args, env=ci_env, cwd=ROOT, capture_output=True,
+                                         text=True, timeout=180)
+                assert blocked.returncode == 2
+                refused = subprocess.run(blocked_args, cwd=ROOT, capture_output=True,
+                                         text=True, timeout=30)
+                assert refused.returncode == 3 and not receipt.exists()
+                approved = subprocess.run(clean_args, env=ci_env, cwd=ROOT, capture_output=True,
+                                          text=True, timeout=180)
+                assert approved.returncode == 0, approved.stdout
+                clean_report = json.loads(summary.read_text())
+                assert clean_report["decision"] == "PASS" and clean_report["sbom_formats"] == "cyclonedx, spdx"
+                with Session(engine) as db:
+                    clean_scan = db.get(ScanRun, UUID(clean_report["scan_id"]))
+                    assert clean_scan is not None and clean_scan.finding_count == 0
+                    assert clean_scan.project_id == pid
+                allowed = subprocess.run(handoff_args, cwd=ROOT, capture_output=True,
+                                         text=True, timeout=30)
+                assert allowed.returncode == 0, allowed.stderr
+                checked = json.loads(receipt.read_text())
+                assert checked["simulation"] is True and checked["handoff"] == "PERMITTED"
+                assert checked["archive_sha256"] == clean_manifest["archive_sha256"]
+                assert raw not in receipt.read_text()
+                receipt.unlink()
+                # The same PASS report cannot authorize different archive bytes.
+                other = Path(tmp) / "changed.tar"
+                other.write_bytes(clean_archive.read_bytes() + b"changed")
+                tampered = [*handoff_args]
+                tampered[tampered.index("--archive") + 1] = str(other)
+                denied_handoff = subprocess.run(tampered, cwd=ROOT, capture_output=True,
+                                                 text=True, timeout=30)
+                assert denied_handoff.returncode == 3 and not receipt.exists()
+                print("Real clean five-category scan and dual SBOMs returned PASS; simulated handoff permitted")
+                print("Real BLOCK, invalid-token ERROR and changed archive denied handoff; no deployment performed")
                 print("CI adapter refused vulnerable evidence (exit 2) and invalid credential (exit 3)")
                 print("Deployment gate blocked real scanner fixture; CLI exit 2")
                 print(f"Contextual risk assessment passed: {assessment['risk_score']}/100, {assessment['risk_level']}, replay safe")

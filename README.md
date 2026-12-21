@@ -2,7 +2,7 @@
 
 SecureFlow is an enterprise-inspired DevSecOps security engineering prototype that will normalize multi-scanner findings, evaluate contextual risk and versioned policies, and enforce release-specific deployment gates.
 
-**Status: Phase 11 — frontend dashboard development.** SecureFlow supports authenticated sessions, project isolation, scoped integration credentials, five scanner categories, authenticated ingestion, normalized findings, contextual risk and versioned policy decisions with CLI exit-code enforcement. The authenticated dashboard presents project-scoped evidence, contextual risk, gate history, policy versions and exceptions. GitHub Actions now includes credential-free source scanning and a protected, fail-closed backend release-gate workflow. A real deployment target and protected environment configuration remain operator responsibilities. See [dashboard guide](docs/dashboard.md) and [CI/CD integration](docs/cicd.md). Syft generates CycloneDX/SPDX inventories, with scan-scoped dependency analysis and an optional mandatory SBOM policy. See [SBOM guide](docs/sbom.md). The dashboard now also includes user and integration administration, scoped audit filtering/export, observed finding history, inventory changes, and validated YAML policy previews.
+**Status: Phase 12 — end-to-end CI/CD integration.** SecureFlow supports authenticated sessions, project isolation, scoped integration credentials, five scanner categories, authenticated ingestion, normalized findings, contextual risk and versioned policy decisions with CLI exit-code enforcement. The authenticated dashboard presents project-scoped evidence, contextual risk, gate history, policy versions and exceptions. GitHub Actions includes reusable credential-free source scanning, a protected fail-closed backend release-gate workflow, real clean/vulnerable fixture evaluation, and a same-job simulated handoff that independently verifies the exact archive and unexpired decision. A real deployment target and protected environment configuration remain operator responsibilities. See [dashboard guide](docs/dashboard.md) and [CI/CD integration](docs/cicd.md). Syft generates CycloneDX/SPDX inventories, with scan-scoped dependency analysis and an optional mandatory SBOM policy. See [SBOM guide](docs/sbom.md). The dashboard now also includes user and integration administration, scoped audit filtering/export, observed finding history, inventory changes, and validated YAML policy previews.
 
 ## Start locally (Docker Compose)
 
@@ -77,7 +77,7 @@ See the [scanner setup and usage guide](docs/scanning.md) for pinned scanner ins
 
 ## CI/CD security gate
 
-See [GitHub Actions integration](docs/cicd.md) for the credential-free push/PR checks, protected manual release workflow, environment setup, strict exit codes and audit summary. The protected workflow does not deploy or push an image; an actual deployment must enforce a fresh PASS for its exact artifact.
+See [GitHub Actions integration](docs/cicd.md) for the credential-free push/PR checks, protected manual release workflow, environment setup, strict exit codes and audit summary. The protected workflow does not deploy or push an image; it independently verifies identity and expiry before a simulated handoff. The CI/CD guide includes a one-command local simulation after installing prerequisites, with no production credentials.
 
 ## Architecture
 

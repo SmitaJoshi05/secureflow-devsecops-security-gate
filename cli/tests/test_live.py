@@ -64,6 +64,17 @@ def test_real_scanners(tmp_path: Path) -> None:
 
     clean = tmp_path / "clean"
     shutil.copytree(ROOT / "examples/demo-application/clean", clean)
+    clean_archive = tmp_path / "clean.tar"
+    clean_output = tmp_path / "clean-bundle"
+    subprocess.run(  # noqa: S603
+        [
+            sys.executable,
+            str(ROOT / "scripts/build_demo_image.py"),
+            str(clean_archive),
+            "--clean",
+        ],
+        check=True,
+    )
     result = cli.invoke(
         app,
         [
@@ -71,15 +82,25 @@ def test_real_scanners(tmp_path: Path) -> None:
             "--target",
             str(clean),
             "--output",
-            str(tmp_path / "clean-bundle"),
+            str(clean_output),
             "--cache",
             str(cache),
-            "--kind",
-            "semgrep:sast",
-            "--kind",
-            "gitleaks:secrets",
+            "--image-archive",
+            str(clean_archive),
+            "--commit",
+            "b" * 40,
+            "--branch",
+            "main",
             "--json",
         ],
     )
     assert result.exit_code == 0, result.output
-    assert all(e["finding_count"] == 0 for e in json.loads(result.output)["executions"])
+    clean_manifest = json.loads(result.output)
+    assert len(clean_manifest["executions"]) == 5
+    assert all(
+        e["finding_count"] == 0 and e["status"] == "complete" for e in clean_manifest["executions"]
+    ), clean_manifest
+    assert cli.invoke(app, ["report", str(clean_output)]).exit_code == 0
+    if destination := os.environ.get("SECUREFLOW_LIVE_BUNDLE"):
+        shutil.copytree(clean_output, destination + ".clean")
+        shutil.copyfile(clean_archive, destination + ".clean.tar")

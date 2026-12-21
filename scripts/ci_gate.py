@@ -39,8 +39,7 @@ def evaluate(bundle, archive, commit, branch, environment, env, sbom_dir=None):
     try:
         if (environment not in ENVIRONMENTS
                 or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", commit)
-                or not branch or len(branch) > 200
-                or any(ord(c) < 33 or ord(c) == 127 for c in branch)
+                or not re.fullmatch(r"[a-zA-Z0-9._/-]{1,200}", branch)
                 or not re.fullmatch(r"sfci_[A-Za-z0-9_-]{43}", env.get("SECUREFLOW_TOKEN", ""))
                 or not env.get("SECUREFLOW_URL")):
             raise ValueError("Invalid CI configuration")
@@ -48,6 +47,8 @@ def evaluate(bundle, archive, commit, branch, environment, env, sbom_dir=None):
         server = env["SECUREFLOW_URL"]
         report["environment"] = environment
         report["commit_sha"] = commit
+        report["branch"] = branch
+        report["project_id"] = project
         report["stage"] = "evidence"
         # Verify the real archive independently of the scan manifest.
         archive_sha = archive_digest(archive) if archive is not None else None
@@ -79,6 +80,8 @@ def evaluate(bundle, archive, commit, branch, environment, env, sbom_dir=None):
             if archive_sha is not None:
                 args += ["--archive-sha256", archive_sha]
             uploaded = subprocess.run(args, env=env, capture_output=True, text=True, timeout=200)
+            if len(uploaded.stdout) > MAX_RESPONSE:
+                raise ValueError("Invalid SBOM response")
             result = json.loads(uploaded.stdout)
             entries = result["inventories"]
             if (uploaded.returncode != 0 or len(entries) != 2
@@ -88,6 +91,8 @@ def evaluate(bundle, archive, commit, branch, environment, env, sbom_dir=None):
                 raise ValueError("SBOM submission incomplete")
             report["sbom_formats"] = "cyclonedx, spdx"
         report["stage"] = "gate"
+        if archive is not None and archive_digest(archive) != archive_sha:
+            raise ValueError("Archive changed before gate")
         args = ["gate", scan_id, *common, "--environment", environment,
                 "--commit", commit, "--branch", branch, "--fail-on-warn"]
         if archive_sha is not None:
@@ -109,6 +114,8 @@ def evaluate(bundle, archive, commit, branch, environment, env, sbom_dir=None):
         version = decision["policy_version"]
         if type(version) is not int or version < 0:
             raise ValueError("Invalid policy version")
+        if archive is not None and archive_digest(archive) != archive_sha:
+            raise ValueError("Archive changed during gate")
         report.update(
             decision=outcome, exit_code=rc, stage="evaluated", decision_id=decision_id,
             policy_version=version, expires_at=expires.isoformat(),

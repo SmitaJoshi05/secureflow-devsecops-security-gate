@@ -139,6 +139,36 @@ class GateAdapterTests(unittest.TestCase):
         self.assertEqual(invoked.call_count, 3)
         self.assertEqual(report["sbom_formats"], "cyclonedx, spdx")
 
+    def test_changed_archive_after_submission_never_evaluates(self):
+        def invoke(args, env):
+            if args[0] == "report":
+                return 0, self.manifest
+            if args[0] == "submit":
+                self.archive.write_bytes(b"changed after submission")
+                return 0, self.submission
+            self.fail("Gate must not be invoked on changed archive")
+
+        with patch.object(ci_gate, "invoke", side_effect=invoke):
+            rc, report = ci_gate.evaluate(
+                self.bundle, self.archive, self.commit, "main", "production", self.env
+            )
+        self.assertEqual((rc, report["stage"]), (3, "gate"))
+
+    def test_changed_archive_during_gate_never_passes(self):
+        def invoke(args, env):
+            if args[0] == "report":
+                return 0, self.manifest
+            if args[0] == "submit":
+                return 0, self.submission
+            self.archive.write_bytes(b"changed during gate")
+            return 0, self.decision
+
+        with patch.object(ci_gate, "invoke", side_effect=invoke):
+            rc, report = ci_gate.evaluate(
+                self.bundle, self.archive, self.commit, "main", "production", self.env
+            )
+        self.assertEqual((rc, report["decision"]), (3, "ERROR"))
+
     def test_transport_timeout_fails_closed(self):
         (rc, report), _ = self.evaluate([
             (0, self.manifest), (0, self.submission),
