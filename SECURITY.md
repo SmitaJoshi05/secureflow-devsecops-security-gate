@@ -1,7 +1,13 @@
-# Security
+# Security policy
 
-SecureFlow is an educational prototype under development. Phase 9 includes authentication, project access, scanner collection, scoped ingestion, contextual risk scoring and a fail-closed release gate. The protected [CI release gate](docs/cicd.md) fails on WARN, BLOCK and errors; actual external deployment must enforce fresh CLI results; evidence is not a trusted attestation. Uploaded reports are untrusted evidence, not attestations. See [scanner safety and limitations](docs/scanning.md). Run it only in an isolated local development environment.
+SecureFlow is an educational security engineering prototype intended for isolated local development and trusted CI demonstrations. It is not a production-certified security product. See [threat model](docs/threat-model.md) and [security hardening](docs/security-hardening.md) for implemented controls and known limitations, including outstanding scanner dependency advisories.
 
-Never commit credentials, sensitive scanner output or production data. Store local settings in the ignored `.env` file.
+## Reporting vulnerabilities
 
-Report suspected vulnerabilities privately to the repository maintainer through GitHub private vulnerability reporting if enabled, or by requesting a private contact channel. Do not publish active secrets.
+Report suspected vulnerabilities privately through [GitHub private vulnerability reporting](https://github.com/SmitaJoshi05/secureflow-devsecops-security-gate/security/advisories/new) if enabled, or request a private contact channel from the repository maintainer without disclosing the sensitive details publicly. Include affected commit/version, the component, minimal safe reproduction, expected and actual results, impact, and suggested mitigation if available. Never include active credentials, private code, real user data, or raw secret scanner output.
+
+Only test systems you own or have explicit authorization to assess. Do not deploy or execute the intentionally vulnerable scanner fixtures. Avoid destructive or denial-of-service testing. There is no promised response SLA or bug bounty.
+
+## Safe operation
+
+Use unique local secrets, short-lived narrowly scoped integration credentials, pinned tools on isolated least-privilege runners, trusted HTTPS for nonlocal access and current dependency reviews. Never commit `.env` or raw scanner reports. Before a real release, require a fresh strict PASS and independently verify the exact candidate; the included CI handoff is simulated, not production deployment.
