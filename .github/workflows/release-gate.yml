@@ -1,0 +1,140 @@
+name: SecureFlow protected release gate
+
+# A real gate for a trusted checkout, never pull_request or pull_request_target.
+on:
+  workflow_dispatch:
+    inputs:
+      deployment_environment:
+        description: SecureFlow registered environment to evaluate
+        type: choice
+        required: true
+        default: development
+        options:
+          - development
+          - testing
+          - staging
+          - production
+
+permissions:
+  contents: read
+
+concurrency:
+  group: secureflow-release-gate
+  cancel-in-progress: false
+
+jobs:
+  release-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Configure reviewers and a main-only deployment branch restriction on this
+    # GitHub Environment before adding its credential. Do not use repository secrets.
+    environment: secureflow-release
+    steps:
+      - name: Require trusted default branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main ]]
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Install the pinned security tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'SECUREFLOW_CLI_PYTHON=%s\n' "$(command -v python)" >> "$GITHUB_ENV"
+          python -m pip install -r cli/requirements.txt
+          python -m pip install --no-deps -e ./cli
+          bash scripts/install_scanners_linux.sh "$RUNNER_TEMP/secureflow-scanners"
+          bash scripts/install_syft_linux.sh "$RUNNER_TEMP/secureflow-scanners/bin"
+          printf '%s\n' "$RUNNER_TEMP/secureflow-scanners/bin" "$RUNNER_TEMP/secureflow-scanners/semgrep-env/bin" >> "$GITHUB_PATH"
+      - name: Build immutable backend release candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          mkdir -m 700 "$RUNNER_TEMP/secureflow-source"
+          # Scan only the exact tracked backend context used to build the image.
+          git archive "$GITHUB_SHA" backend | tar -xf - -C "$RUNNER_TEMP/secureflow-source"
+          docker build --tag "secureflow-candidate:$GITHUB_SHA" "$RUNNER_TEMP/secureflow-source/backend"
+          docker save "secureflow-candidate:$GITHUB_SHA" --output "$RUNNER_TEMP/secureflow-candidate.tar"
+          chmod 600 "$RUNNER_TEMP/secureflow-candidate.tar"
+      - name: Collect five categories of security evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$SECUREFLOW_CLI_PYTHON" -m secureflow_cli.main doctor
+          "$SECUREFLOW_CLI_PYTHON" -m secureflow_cli.main scan \
+            --target "$RUNNER_TEMP/secureflow-source/backend" \
+            --output "$RUNNER_TEMP/secureflow-release-evidence" \
+            --cache "$RUNNER_TEMP/secureflow-trivy" \
+            --image-archive "$RUNNER_TEMP/secureflow-candidate.tar" \
+            --commit "$GITHUB_SHA" --branch "$GITHUB_REF_NAME"
+      - name: Generate SBOM for exact candidate archive
+        shell: bash
+        run: |
+          "$SECUREFLOW_CLI_PYTHON" scripts/sbom.py generate \
+            --archive "$RUNNER_TEMP/secureflow-candidate.tar" \
+            --output "$RUNNER_TEMP/secureflow-release-sbom" \
+            --commit "$GITHUB_SHA" --branch "$GITHUB_REF_NAME"
+      - name: Submit evidence and enforce current gate policy
+        shell: bash
+        env:
+          SECUREFLOW_TOKEN: ${{ secrets.SECUREFLOW_TOKEN }}
+          SECUREFLOW_URL: ${{ vars.SECUREFLOW_URL }}
+          SECUREFLOW_PROJECT_ID: ${{ vars.SECUREFLOW_PROJECT_ID }}
+          RELEASE_ENVIRONMENT: ${{ inputs.deployment_environment }}
+        run: |
+          set -euo pipefail
+          [[ "$SECUREFLOW_URL" == https://* ]]
+          "$SECUREFLOW_CLI_PYTHON" scripts/ci_gate.py \
+            --bundle "$RUNNER_TEMP/secureflow-release-evidence" \
+            --sbom-dir "$RUNNER_TEMP/secureflow-release-sbom" \
+            --archive "$RUNNER_TEMP/secureflow-candidate.tar" \
+            --commit "$GITHUB_SHA" --branch "$GITHUB_REF_NAME" \
+            --environment "$RELEASE_ENVIRONMENT" \
+            --report "$RUNNER_TEMP/secureflow-gate-summary.json"
+      - name: Verify exact candidate and unexpired PASS for simulated handoff
+        if: success()
+        shell: bash
+        env:
+          SECUREFLOW_PROJECT_ID: ${{ vars.SECUREFLOW_PROJECT_ID }}
+          RELEASE_ENVIRONMENT: ${{ inputs.deployment_environment }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$GITHUB_REF" == refs/heads/main ]]
+          "$SECUREFLOW_CLI_PYTHON" scripts/release_handoff.py \
+            --report "$RUNNER_TEMP/secureflow-gate-summary.json" \
+            --archive "$RUNNER_TEMP/secureflow-candidate.tar" \
+            --commit "$GITHUB_SHA" --branch "$GITHUB_REF_NAME" \
+            --environment "$RELEASE_ENVIRONMENT" --project "$SECUREFLOW_PROJECT_ID" \
+            --receipt "$RUNNER_TEMP/secureflow-handoff.json"
+          printf '%s\n' '**Simulated handoff permitted** — exact archive verified; no deployment.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Record earlier pipeline failure
+        if: failure()
+        shell: bash
+        run: |
+          if [[ ! -s "$RUNNER_TEMP/secureflow-gate-summary.json" ]]; then
+            printf '%s\n' '{"decision":"ERROR","stage":"pipeline","exit_code":3}' > "$RUNNER_TEMP/secureflow-gate-summary.json"
+            printf '%s\n' '## SecureFlow release gate' '**ERROR** — build, collection or gate failed before evaluation.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+          printf '%s\n' '**Handoff not permitted:** pipeline failed.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish release-gate summary
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: secureflow-gate-summary
+          path: ${{ runner.temp }}/secureflow-gate-summary.json
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Remove local evidence and image
+        if: always()
+        shell: bash
+        run: |
+          rm -rf -- "$RUNNER_TEMP/secureflow-release-evidence" "$RUNNER_TEMP/secureflow-source" "$RUNNER_TEMP/secureflow-release-sbom"
+          rm -f -- "$RUNNER_TEMP/secureflow-candidate.tar" "$RUNNER_TEMP/secureflow-handoff.json"
+          docker image rm "secureflow-candidate:$GITHUB_SHA" >/dev/null 2>&1 || true
