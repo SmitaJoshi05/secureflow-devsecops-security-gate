@@ -75,7 +75,7 @@ def setup(client):
         ).status_code
         == 200
     )
-    token = credential(client, pid, ["scan:submit", "scan:evaluate"])["token"]
+    token = credential(client, pid, ["scan:submit", "scan:evaluate", "sbom:submit"])["token"]
     return pid, {"Authorization": "Bearer " + token}
 
 

@@ -15,9 +15,21 @@ class BodyLimit:
             return
         maximum = self.maximum
         if scope["method"] == "POST" and re.fullmatch(
-            r"/api/v1/projects/[0-9a-fA-F-]{36}/scans", scope["path"]
+            r"/api/v1/(?:projects/[0-9a-fA-F-]{36}/scans|"
+            r"integrations/projects/[0-9a-fA-F-]{36}/scans/[0-9a-fA-F-]{36}/sboms)",
+            scope["path"],
         ):
             maximum = 8 * 1024 * 1024
+        lengths = [value for name, value in scope.get("headers", []) if name == b"content-length"]
+        if lengths:
+            if len(lengths) != 1 or not lengths[0].isdigit() or len(lengths[0]) > 20:
+                response = JSONResponse({"detail": "Invalid content length"}, status_code=400)
+                await response(scope, receive, send)
+                return
+            if int(lengths[0]) > maximum:
+                response = JSONResponse({"detail": "Request body too large"}, status_code=413)
+                await response(scope, receive, send)
+                return
         data = bytearray()
         more = True
         while more:

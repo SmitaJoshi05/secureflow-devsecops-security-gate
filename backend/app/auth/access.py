@@ -155,20 +155,49 @@ def integration_actor(request: Request, db: DB) -> IntegrationCredential:
 Integration = Annotated[IntegrationCredential, Depends(integration_actor)]
 
 
+def lock_project(project_id: UUID, db: Session) -> Project:
+    """Serialize project-state and credential mutations with integration writes."""
+    project = db.scalar(
+        select(Project)
+        .where(Project.id == project_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if project is None:
+        raise HTTPException(404, "Project not found")
+    return project
+
+
 def require_integration_scope(
     credential: IntegrationCredential, project_id: UUID, scope: str, db: Session, request: Request
 ) -> None:
-    """Shared boundary for subsequent scanner ingestion/evaluation endpoints."""
-    if credential.project_id != project_id or scope not in credential.scopes:
-        audit(
-            db,
-            request,
-            "integration.authorization_denied",
-            actor_id=credential.id,
-            actor_kind="integration",
-            resource_type="project",
-            project_id=credential.project_id,
-            outcome="denied",
+    if credential.project_id == project_id and scope in credential.scopes:
+        project = lock_project(project_id, db)
+        # Recheck authentication under the same project lock as revocation/archival.
+        current = db.scalar(
+            select(IntegrationCredential)
+            .where(
+                IntegrationCredential.id == credential.id,
+                IntegrationCredential.project_id == project_id,
+                IntegrationCredential.revoked_at.is_(None),
+                IntegrationCredential.expires_at > now(),
+            )
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
-        db.commit()
-        raise HTTPException(403, "Integration permission denied")
+        if current is None or project.status != "active":
+            raise HTTPException(401, "Integration authentication required")
+        if scope in current.scopes:
+            return
+    audit(
+        db,
+        request,
+        "integration.authorization_denied",
+        actor_id=credential.id,
+        actor_kind="integration",
+        resource_type="project",
+        project_id=credential.project_id,
+        outcome="denied",
+    )
+    db.commit()
+    raise HTTPException(403, "Integration permission denied")

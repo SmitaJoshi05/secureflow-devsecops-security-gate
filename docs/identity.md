@@ -36,7 +36,7 @@ All routes prefixed by /api/v1. Session cookie and Origin/CSRF requirements appl
 | GET | /integrations/me | Valid scoped bearer credential |
 | GET | /audit-events | Admin globally; auditor with project membership |
 
-New credentials expire in 1–90 days, return the secret once, and are restricted to a project and explicit scopes (scan:submit, scan:evaluate, sbom:submit). The database stores hashes, not tokens. Human cookies cannot authenticate integrations; integration tokens cannot authenticate human routes. The shared scope guard is implemented and tested; future scan/SBOM/gate endpoints must invoke it. Introspection is not a scan or deployment approval.
+New credentials expire in 1–90 days, return the secret once, and are restricted to a project and explicit scopes (scan:submit, scan:evaluate, sbom:submit). The database stores hashes, not tokens. Human cookies cannot authenticate integrations; integration tokens cannot authenticate human routes. Scan submission, SBOM ingestion and gate evaluation require their respective scopes. Archiving a project permanently revokes its existing integration credentials; reopening it requires issuing new credentials. Revocation, archival and integration writes serialize on the PostgreSQL project row. Introspection is not a scan or deployment approval.
 
 ## Example: issue credentials from a local authorized client
 

@@ -1,9 +1,17 @@
 import re
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StringConstraints, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    HttpUrl,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 Role = Literal["admin", "analyst", "developer", "auditor"]
 Scope = Literal["scan:submit", "scan:evaluate", "sbom:submit"]
@@ -17,6 +25,23 @@ Password = Annotated[str, StringConstraints(min_length=15, max_length=128)]
 
 class Input(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=False, hide_input_in_errors=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def safe_strings(cls, data: Any) -> Any:
+        # Reject NUL and invalid Unicode before PostgreSQL or hashing.
+        pending = [data]
+        while pending:
+            value = pending.pop()
+            if isinstance(value, str):
+                if "\x00" in value or re.search(r"[\ud800-\udfff]", value):
+                    raise ValueError("Invalid text")
+            elif isinstance(value, dict):
+                pending.extend(value.keys())
+                pending.extend(value.values())
+            elif isinstance(value, list):
+                pending.extend(value)
+        return data
 
 
 class EmailInput(Input):

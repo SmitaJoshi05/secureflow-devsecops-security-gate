@@ -49,7 +49,7 @@ def create_user(payload: UserCreate, request: Request, human: Admin, db: DB) -> 
 
 @router.patch("/{user_id}", response_model=UserOut)
 def update_user(user_id: UUID, payload: UserPatch, request: Request, human: Admin, db: DB) -> User:
-    user = db.get(User, user_id)
+    user = db.scalar(select(User).where(User.id == user_id).with_for_update())
     if user is None:
         raise HTTPException(404, "User not found")
     # Avoid disabling any administrator through this API; admin lifecycle is an operator task.

@@ -47,7 +47,7 @@ def smoke(bundle: Path, cli_python: str) -> None:
             db.flush()
             pid = project.id
             db.add(IntegrationCredential(project_id=pid, created_by=user.id, name="Smoke",
-                                         token_hash=digest(raw), scopes=["scan:submit", "scan:evaluate"],
+                                         token_hash=digest(raw), scopes=["scan:submit", "scan:evaluate", "sbom:submit"],
                                          expires_at=datetime.now(UTC) + timedelta(hours=1)))
             db.commit()
         with socket.socket() as listener:

@@ -32,7 +32,7 @@ flowchart TD
 ## Configure only after the draft PR is merged with approval
 
 1. Deploy a separately secured, HTTPS-accessible SecureFlow instance for authorized integration traffic. **Do not expose the local Compose development stack publicly.** A hosted GitHub runner cannot reach a SecureFlow server on your laptop via localhost. Use isolated trusted infrastructure and choose a runner with appropriate network access.
-2. Create a project with default branch `main`, appropriate criticality/exposure and registered environments. Review its policies for your organization. Create a short-lived integration credential for that project with only `scan:submit` and `scan:evaluate` scopes.
+2. Create a project with default branch `main`, appropriate criticality/exposure and registered environments. Review its policies for your organization. Create a short-lived integration credential for that project with only `scan:submit`, `sbom:submit` and `scan:evaluate` scopes.
 3. In GitHub **Settings → Environments**, create `secureflow-release`. Restrict deployment branches to `main`, require trusted reviewer approval where available and prevent unauthorized bypass. Protect `main` and workflow changes via reviews and required CI checks. Never approve or dispatch a release from an untrusted branch. If your plan does not support the required protections, do not configure the credential; use an independently protected runner/process instead. See [GitHub environment documentation](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
 4. In that environment, set the following. Do not put them into repository code, command arguments, a PR workflow, or an unrestricted repository secret.
 

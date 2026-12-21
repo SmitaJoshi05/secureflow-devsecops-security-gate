@@ -27,6 +27,13 @@ services:
     build: ./backend
     environment: *backend-env
     command: ["alembic", "upgrade", "head"]
+    read_only: true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       db:
         condition: service_healthy
@@ -42,6 +49,11 @@ services:
       timeout: 6s
       retries: 6
     restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
     security_opt:
       - no-new-privileges:true
   frontend:
@@ -57,6 +69,11 @@ services:
       timeout: 5s
       retries: 5
     restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
     security_opt:
       - no-new-privileges:true
 

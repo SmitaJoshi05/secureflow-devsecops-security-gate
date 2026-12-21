@@ -387,6 +387,8 @@ def collect(
 ) -> dict[str, Any]:
     if os.name != "posix":
         raise ValueError("scanner runner requires POSIX (Linux/macOS/WSL)")
+    if target.is_symlink() or (archive is not None and archive.is_symlink()):
+        raise ValueError("target and archive must not be symbolic links")
     target, output, cache, rules = (p.resolve() for p in (target, output, cache, rules))
     if output.is_relative_to(target) or cache.is_relative_to(target):
         raise ValueError("output and cache must be outside the scan target")

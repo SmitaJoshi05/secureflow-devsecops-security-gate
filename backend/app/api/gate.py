@@ -12,6 +12,7 @@ from app.auth.access import (
     Human,
     Integration,
     audit,
+    lock_project,
     project_access,
     require_integration_scope,
 )
@@ -37,18 +38,6 @@ router = APIRouter(tags=["deployment-gate"])
 PROJECT = "/projects/{project_id}"
 POLICY = PROJECT + "/gate-policies/{environment}"
 SCAN = PROJECT + "/scans/{scan_id}"
-
-
-def locked_project(project_id: UUID, db: DB) -> Project:
-    project = db.scalar(
-        select(Project)
-        .where(Project.id == project_id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
-    if project is None:
-        raise HTTPException(404, "Project not found")
-    return project
 
 
 def require_environment(project: Project, environment: str, *, active: bool = True) -> None:
@@ -119,7 +108,7 @@ def create_policy(
     human: Admin,
     db: DB,
 ) -> PolicyOut:
-    project = locked_project(project_id, db)
+    project = lock_project(project_id, db)
     require_environment(project, environment)
     previous = current_policy(project_id, environment, db)
     if previous.version != payload.expected_version:
@@ -216,7 +205,7 @@ def create_exception(
     human: Admin,
     db: DB,
 ) -> GateException:
-    project = locked_project(project_id, db)
+    project = lock_project(project_id, db)
     require_environment(project, payload.environment)
     scan_for_project(project_id, scan_id, db)
     finding = db.scalar(
@@ -295,7 +284,7 @@ def exceptions(
 def revoke(
     project_id: UUID, scan_id: UUID, exception_id: UUID, request: Request, human: Admin, db: DB
 ) -> None:
-    locked_project(project_id, db)
+    lock_project(project_id, db)
     scan_for_project(project_id, scan_id, db)
     row = db.scalar(
         select(GateException).where(
@@ -330,7 +319,7 @@ def decide(
     db: DB,
 ) -> GateDecision:
     require_integration_scope(integration, project_id, "scan:evaluate", db, request)
-    project = locked_project(project_id, db)
+    project = lock_project(project_id, db)
     require_environment(project, payload.environment)
     scan = scan_for_project(project_id, scan_id, db)
     policy = current_policy(project_id, payload.environment, db)

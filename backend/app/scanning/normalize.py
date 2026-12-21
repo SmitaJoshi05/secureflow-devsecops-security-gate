@@ -297,7 +297,12 @@ def normalize_bundle(bundle: Bundle) -> Normalized:
             if key in findings:
                 old = findings[key]
                 old["occurrences"] += 1
-                if SEVERITIES[row["severity"]] > SEVERITIES[old["severity"]]:
+                pair = {row["severity"], old["severity"]}
+                if "critical" in pair:
+                    old["severity"] = "critical"
+                elif "unknown" in pair:
+                    old["severity"] = "unknown"
+                elif SEVERITIES[row["severity"]] > SEVERITIES[old["severity"]]:
                     old["severity"] = row["severity"]
                 scores = [s for s in (old["cvss"], row["cvss"]) if s is not None]
                 old["cvss"] = max(scores, default=None)

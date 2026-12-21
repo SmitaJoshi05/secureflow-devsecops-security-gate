@@ -1,17 +1,18 @@
 from collections import Counter
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 
-from app.api.gate import locked_project, scan_for_project
+from app.api.gate import scan_for_project
 from app.api.scans import authorized_scan
-from app.auth.access import DB, Human, Integration, audit, require_integration_scope
+from app.auth.access import DB, Human, Integration, audit, lock_project, require_integration_scope
 from app.auth.security import now
 from app.models import Finding, ScanRun
 from app.models.sbom import SBOM, Component
+from app.scanning.normalize import read_json
 from app.scanning.sbom import normalize
 from app.schemas.sbom import ComponentOut, InventoryChanges, SBOMOut, SBOMUpload
 
@@ -19,23 +20,38 @@ router = APIRouter(tags=["software-inventory"])
 PATH = "/projects/{project_id}/scans/{scan_id}/sboms"
 
 
+async def inventory_payload(request: Request) -> SBOMUpload:
+    if request.headers.get("content-type", "").split(";", 1)[0].lower() != "application/json":
+        raise HTTPException(415, "Expected JSON inventory")
+    try:
+        return SBOMUpload.model_validate(read_json(await request.body()))
+    except (ValueError, TypeError, RecursionError, OverflowError):
+        raise HTTPException(422, "Invalid inventory") from None
+
+
 @router.post(
     "/integrations" + PATH,
     response_model=SBOMOut,
     status_code=201,
     responses={200: {"model": SBOMOut}},
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {"application/json": {"schema": SBOMUpload.model_json_schema()}},
+        }
+    },
 )
 def submit(
     project_id: UUID,
     scan_id: UUID,
-    payload: SBOMUpload,
     request: Request,
     response: Response,
     integration: Integration,
     db: DB,
+    payload: Annotated[SBOMUpload, Depends(inventory_payload)],
 ) -> SBOM:
-    require_integration_scope(integration, project_id, "scan:submit", db, request)
-    project = locked_project(project_id, db)
+    require_integration_scope(integration, project_id, "sbom:submit", db, request)
+    project = lock_project(project_id, db)
     if project.status != "active":
         raise HTTPException(409, "Project is archived")
     scan = scan_for_project(project_id, scan_id, db)

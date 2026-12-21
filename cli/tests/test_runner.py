@@ -218,3 +218,26 @@ def test_semgrep_error(tmp_path: Path) -> None:
     data["errors"] = [{"message": "parse failure"}]
     with pytest.raises(InvalidReport):
         sanitize(data, ScanKind.SAST, tmp_path)
+
+
+@pytest.mark.parametrize("archive_link", [False, True])
+def test_collect_rejects_top_level_symlinks(tmp_path: Path, archive_link: bool) -> None:
+    target = tmp_path / "target"
+    target.mkdir()
+    archive = tmp_path / "image.tar"
+    archive.touch()
+    link = tmp_path / "link"
+    link.symlink_to(archive if archive_link else target)
+    with pytest.raises(ValueError, match="symbolic links"):
+        runner.collect(
+            target if archive_link else link,
+            tmp_path / "out",
+            tmp_path / "cache",
+            tmp_path / "rules.yml",
+            [ScanKind.CONTAINER] if archive_link else [ScanKind.SAST],
+            30,
+            None,
+            link if archive_link else None,
+            None,
+            None,
+        )

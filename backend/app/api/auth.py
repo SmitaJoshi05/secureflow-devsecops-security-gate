@@ -40,7 +40,7 @@ def login(payload: Login, request: Request, response: Response, db: DB) -> User:
             429, "Too many login attempts", headers={"Retry-After": str(cfg.login_window_seconds)}
         )
     db.commit()  # Count attempts even if the verification fails.
-    user = db.scalar(select(User).where(User.email == payload.email))
+    user = db.scalar(select(User).where(User.email == payload.email).with_for_update())
     valid = verify_password(user.password_hash if user else DUMMY_HASH, payload.password)
     if user is None or not valid or not user.active:
         audit(db, request, "auth.login_failed", actor_kind="anonymous", outcome="denied")

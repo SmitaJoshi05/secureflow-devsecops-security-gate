@@ -22,7 +22,7 @@ python scripts/sbom.py generate --archive /tmp/candidate.tar --output /tmp/sf-im
 
 Both commands create private directories with `cyclonedx.json`, `spdx.json` and `manifest.json` (source labels, archive hash and document hashes). Output must be a new directory outside the target. The same Syft cataloging execution writes both formats. Do not commit or expose these raw documents; they may contain paths or other metadata. Inventory source and archive must remain stable throughout scanning and cataloging.
 
-Submit after the normal scanner bundle has been accepted, using its **server scan ID**, the same release identity and a project integration token with `scan:submit`:
+Submit after the normal scanner bundle has been accepted, using its **server scan ID**, the same release identity and a project integration token with `sbom:submit`:
 
 ```bash
 # SECUREFLOW_TOKEN is supplied securely via the environment.
@@ -40,7 +40,7 @@ All paths are prefixed by `/api/v1`.
 
 | Method | Endpoint | Permission |
 | --- | --- | --- |
-| POST | /integrations/projects/{project_id}/scans/{scan_id}/sboms | project integration token, scan:submit |
+| POST | /integrations/projects/{project_id}/scans/{scan_id}/sboms | project integration token, sbom:submit |
 | GET | /projects/{project_id}/scans/{scan_id}/sboms | authorized human |
 | GET | /projects/{project_id}/scans/{scan_id}/sboms/{sbom_id}/components | authorized human |
 

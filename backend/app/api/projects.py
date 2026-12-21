@@ -2,9 +2,9 @@ from datetime import timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
-from sqlalchemy import select
+from sqlalchemy import select, update
 
-from app.auth.access import DB, Admin, Human, Integration, audit, project_access
+from app.auth.access import DB, Admin, Human, Integration, audit, lock_project, project_access
 from app.auth.security import digest, now, token
 from app.models import IntegrationCredential, Project, ProjectMember, User
 from app.schemas.identity import (
@@ -67,7 +67,7 @@ def get_project(project_id: UUID, request: Request, human: Human, db: DB) -> Pro
 def patch_project(
     project_id: UUID, payload: ProjectPatch, request: Request, human: Admin, db: DB
 ) -> Project:
-    project = project_access(project_id, request, db, human)
+    project = lock_project(project_id, db)
     values = payload.model_dump(exclude_unset=True, mode="json")
     nullable = {"description", "repository_url", "analyst_id", "owner_id"}
     for key, value in values.items():
@@ -85,6 +85,15 @@ def patch_project(
                 raise HTTPException(422, "Assigned user must be an eligible active project member")
             value = uid
         setattr(project, key, value)
+    if values.get("status") == "archived":
+        db.execute(
+            update(IntegrationCredential)
+            .where(
+                IntegrationCredential.project_id == project_id,
+                IntegrationCredential.revoked_at.is_(None),
+            )
+            .values(revoked_at=now())
+        )
     audit(
         db,
         request,
@@ -124,7 +133,7 @@ def members(
 def add_member(
     project_id: UUID, payload: MemberAdd, request: Request, human: Admin, db: DB
 ) -> Response:
-    project_access(project_id, request, db, human)
+    lock_project(project_id, db)
     user = db.get(User, payload.user_id)
     if user is None or not user.active:
         raise HTTPException(404, "Active user not found")
@@ -148,7 +157,7 @@ def add_member(
 def remove_member(
     project_id: UUID, user_id: UUID, request: Request, human: Admin, db: DB
 ) -> Response:
-    project = project_access(project_id, request, db, human)
+    project = lock_project(project_id, db)
     member = db.get(ProjectMember, (project_id, user_id))
     if member is None:
         raise HTTPException(404, "Membership not found")
@@ -193,7 +202,7 @@ def credentials(
 def issue_credential(
     project_id: UUID, payload: CredentialCreate, request: Request, human: Admin, db: DB
 ) -> IssuedCredential:
-    project = project_access(project_id, request, db, human)
+    project = lock_project(project_id, db)
     if project.status != "active":
         raise HTTPException(409, "Project is archived")
     raw = "sfci_" + token()
@@ -224,7 +233,7 @@ def issue_credential(
 def revoke_credential(
     project_id: UUID, credential_id: UUID, request: Request, human: Admin, db: DB
 ) -> Response:
-    project_access(project_id, request, db, human)
+    lock_project(project_id, db)
     credential = db.scalar(
         select(IntegrationCredential).where(
             IntegrationCredential.id == credential_id,
