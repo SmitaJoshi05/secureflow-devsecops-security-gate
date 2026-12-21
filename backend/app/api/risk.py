@@ -126,17 +126,20 @@ def ranked_findings(
     request: Request,
     human: Human,
     db: DB,
+    finding_id: UUID | None = None,
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
 ) -> list[RankedFindingOut]:
     authorized_assessment(project_id, scan_id, assessment_id, request, human, db)
-    rows = db.execute(
+    query = (
         select(FindingRisk, Finding)
         .join(Finding, Finding.id == FindingRisk.finding_id)
         .where(FindingRisk.assessment_id == assessment_id, Finding.scan_id == scan_id)
-        .order_by(FindingRisk.score.desc(), Finding.fingerprint)
-        .limit(limit)
-        .offset(offset)
+    )
+    if finding_id is not None:
+        query = query.where(Finding.id == finding_id)
+    rows = db.execute(
+        query.order_by(FindingRisk.score.desc(), Finding.fingerprint).limit(limit).offset(offset)
     )
     return [
         RankedFindingOut(

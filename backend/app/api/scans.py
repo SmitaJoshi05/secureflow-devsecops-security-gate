@@ -9,7 +9,7 @@ from app.auth.access import DB, Human, Integration, audit, project_access, requi
 from app.auth.security import now
 from app.models import Finding, ScanRun
 from app.scanning.normalize import normalize_bundle, read_json
-from app.schemas.scans import Bundle, FindingOut, Kind, ScanOut
+from app.schemas.scans import Bundle, FindingOccurrence, FindingOut, Kind, ScanOut
 
 router = APIRouter(tags=["scans"])
 
@@ -175,3 +175,46 @@ def findings(
             )
         )
     return list(db.scalars(query.order_by(Finding.fingerprint).limit(limit).offset(offset)))
+
+
+@router.get(
+    "/projects/{project_id}/scans/{scan_id}/findings/{finding_id}/history",
+    response_model=list[FindingOccurrence],
+)
+def finding_history(
+    project_id: UUID,
+    scan_id: UUID,
+    finding_id: UUID,
+    request: Request,
+    human: Human,
+    db: DB,
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+) -> list[FindingOccurrence]:
+    scan = authorized_scan(project_id, scan_id, request, human, db)
+    finding = db.scalar(select(Finding).where(Finding.id == finding_id, Finding.scan_id == scan_id))
+    if finding is None:
+        raise HTTPException(404, "Finding not found")
+    rows = db.execute(
+        select(ScanRun, Finding)
+        .join(Finding, Finding.scan_id == ScanRun.id)
+        .where(
+            ScanRun.project_id == project_id,
+            ScanRun.branch == scan.branch,
+            Finding.fingerprint == finding.fingerprint,
+        )
+        .order_by(ScanRun.created_at.desc(), ScanRun.id.desc())
+        .offset(offset)
+        .limit(limit)
+    )
+    return [
+        FindingOccurrence(
+            scan_id=r.id,
+            finding_id=f.id,
+            created_at=r.created_at,
+            commit_sha=r.commit_sha,
+            severity=f.severity,
+            occurrences=f.occurrences,
+        )
+        for r, f in rows
+    ]

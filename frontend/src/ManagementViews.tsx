@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from 'react';
+import PolicyEditor from './PolicyEditor';
 import type { Project, User } from './api';
 import { useAction, useRemote } from './remote';
 import { Badge, Empty, Pager, RequestState, ResultMessage } from './SecurityUI';
 import {
   date,
+  utcTime,
   type Exception,
   type Finding,
   type Policy,
@@ -12,7 +14,12 @@ import {
 
 type Props = { project: Project; user: User; onExpired: () => void };
 const SIZE = 15;
-export function PoliciesView({ project, user, onExpired }: Props) {
+export function PoliciesView({
+  project,
+  user,
+  scan,
+  onExpired,
+}: Props & { scan: Scan | null }) {
   const [environment, setEnvironment] = useState(project.environments[0] ?? '');
   const path = `/projects/${project.id}/gate-policies/${environment}`;
   const current = useRemote<Policy>(environment ? path : null, onExpired);
@@ -21,42 +28,8 @@ export function PoliciesView({ project, user, onExpired }: Props) {
     environment ? `${path}/versions?limit=${SIZE}&offset=${offset}` : null,
     onExpired,
   );
-  const action = useAction(onExpired);
   const policy = current.data;
-  function save(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (!policy) return;
-    const values = new FormData(e.currentTarget);
-    const warn = Number(values.get('warn_at'));
-    const block = Number(values.get('block_at'));
-    if (warn >= block) {
-      (
-        e.currentTarget.elements.namedItem('block_at') as HTMLInputElement
-      ).setCustomValidity('Block threshold must exceed warning threshold.');
-      e.currentTarget.reportValidity();
-      return;
-    }
-    void action.run<Policy>(
-      path,
-      {
-        method: 'POST',
-        body: JSON.stringify({
-          expected_version: policy.version,
-          warn_at: warn,
-          block_at: block,
-          max_age_hours: Number(values.get('max_age_hours')),
-          require_container: values.has('require_container'),
-          require_sbom: values.has('require_sbom'),
-        }),
-      },
-      'New policy version created.',
-      () => {
-        current.reload();
-        history.reload();
-        setOffset(0);
-      },
-    );
-  }
+  const [saved, setSaved] = useState('');
   return (
     <>
       <section className="panel">
@@ -75,8 +48,8 @@ export function PoliciesView({ project, user, onExpired }: Props) {
           Environment
           <select
             value={environment}
-            disabled={action.busy}
             onChange={(e) => {
+              setSaved('');
               setEnvironment(e.target.value);
               setOffset(0);
             }}
@@ -123,74 +96,25 @@ export function PoliciesView({ project, user, onExpired }: Props) {
               {policy.rules.require_sbom ? 'Required' : 'Optional'}.
             </p>
             {user.role === 'admin' && project.status === 'active' && (
-              <form
-                key={`${environment}-${policy.version}`}
-                className="form-grid"
-                onSubmit={save}
-              >
-                <label>
-                  Warn threshold
-                  <input
-                    type="number"
-                    name="warn_at"
-                    min={0}
-                    max={99}
-                    required
-                    defaultValue={policy.rules.warn_at}
-                    onChange={(e) =>
-                      (
-                        e.currentTarget.form?.elements.namedItem(
-                          'block_at',
-                        ) as HTMLInputElement | null
-                      )?.setCustomValidity('')
-                    }
-                  />
-                </label>
-                <label>
-                  Block threshold
-                  <input
-                    type="number"
-                    name="block_at"
-                    min={1}
-                    max={100}
-                    required
-                    defaultValue={policy.rules.block_at}
-                    onChange={(e) => e.currentTarget.setCustomValidity('')}
-                  />
-                </label>
-                <label>
-                  Maximum age (hours)
-                  <input
-                    type="number"
-                    name="max_age_hours"
-                    min={1}
-                    max={168}
-                    required
-                    defaultValue={policy.rules.max_age_hours}
-                  />
-                </label>
-                <label className="check-label">
-                  <input
-                    type="checkbox"
-                    name="require_container"
-                    defaultChecked={policy.rules.require_container}
-                  />{' '}
-                  Require container evidence
-                </label>
-                <label className="check-label">
-                  <input
-                    type="checkbox"
-                    name="require_sbom"
-                    defaultChecked={policy.rules.require_sbom ?? false}
-                  />{' '}
-                  Require nonempty SBOM evidence
-                </label>
-                <button className="primary" disabled={action.busy}>
-                  Create policy version
-                </button>
-              </form>
+              <PolicyEditor
+                key={environment}
+                policy={policy}
+                scan={scan}
+                path={path}
+                onExpired={onExpired}
+                changed={() => {
+                  current.reload();
+                  history.reload();
+                  setOffset(0);
+                  setSaved(environment);
+                }}
+              />
             )}
-            <ResultMessage {...action} />
+            {saved === environment && (
+              <p role="status" className="success-message">
+                New policy version created.
+              </p>
+            )}
           </>
         )}
       </section>
@@ -377,13 +301,22 @@ export function ExceptionsView({
                         <td className="break-all">
                           {ex.justification}
                           <small className="table-sub">{ex.finding_id}</small>
+                          <small className="table-sub">
+                            Approved by {ex.created_by} · {date(ex.created_at)}
+                          </small>
                         </td>
                         <td>{ex.environment}</td>
                         <td>v{ex.policy_version}</td>
                         <td>{date(ex.expires_at)}</td>
                         <td>
                           <Badge
-                            value={ex.revoked_at ? 'revoked' : 'not_revoked'}
+                            value={
+                              ex.revoked_at
+                                ? 'revoked'
+                                : utcTime(ex.expires_at) <= Date.now()
+                                  ? 'expired'
+                                  : 'active'
+                            }
                           />
                         </td>
                         {admin && (
@@ -439,6 +372,12 @@ export function SettingsView({
       {
         method: 'PATCH',
         body: JSON.stringify({
+          name: vals.get('name'),
+          description: vals.get('description') || null,
+          repository_url: vals.get('repository_url') || null,
+          status: vals.get('status'),
+          owner_id: vals.get('owner_id') || null,
+          analyst_id: vals.get('analyst_id') || null,
           criticality: vals.get('criticality'),
           exposure: vals.get('exposure'),
           default_branch: vals.get('default_branch'),
@@ -462,6 +401,54 @@ export function SettingsView({
           className="form-grid"
           onSubmit={save}
         >
+          <label>
+            Project name
+            <input
+              name="name"
+              required
+              maxLength={160}
+              defaultValue={project.name}
+            />
+          </label>
+          <label>
+            Description
+            <input
+              name="description"
+              maxLength={4000}
+              defaultValue={project.description ?? ''}
+            />
+          </label>
+          <label>
+            Repository URL
+            <input
+              type="url"
+              name="repository_url"
+              defaultValue={project.repository_url ?? ''}
+            />
+          </label>
+          <label>
+            Status
+            <select name="status" defaultValue={project.status}>
+              <option>active</option>
+              <option>archived</option>
+            </select>
+          </label>
+          <label>
+            Owner user ID
+            <input
+              name="owner_id"
+              defaultValue={project.owner_id ?? ''}
+              maxLength={36}
+            />
+          </label>
+          <label>
+            Assigned analyst user ID
+            <input
+              name="analyst_id"
+              defaultValue={project.analyst_id ?? ''}
+              maxLength={36}
+            />
+          </label>
           <label>
             Criticality
             <select name="criticality" defaultValue={project.criticality}>

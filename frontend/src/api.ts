@@ -16,6 +16,8 @@ export type Project = {
   status: string;
   environments: string[];
   default_branch?: string;
+  owner_id?: string | null;
+  analyst_id?: string | null;
 };
 
 export class ApiError extends Error {

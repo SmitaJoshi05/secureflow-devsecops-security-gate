@@ -23,6 +23,94 @@ type Component = {
   matched_findings: number;
 };
 const size = 15;
+type Changes = {
+  baseline_scan_id: string | null;
+  baseline_sbom_id: string | null;
+  added_count: number;
+  removed_count: number;
+  rows: Component[];
+};
+function InventoryChanges({
+  path,
+  onExpired,
+}: {
+  path: string;
+  onExpired: () => void;
+}) {
+  const [kind, setKind] = useState('added');
+  const [offset, setOffset] = useState(0);
+  const remote = useRemote<Changes>(
+    `${path}/changes?${query({ kind, offset, limit: size })}`,
+    onExpired,
+  );
+  return (
+    <section className="panel">
+      <h2>Inventory changes</h2>
+      <p className="muted">
+        Compared with the previous same-format inventory on this branch and
+        source/container scope. Exact name, version and PURL changes count as
+        added/removed, not verified upgrades.
+      </p>
+      <RequestState {...remote} />
+      {remote.data &&
+        (remote.data.baseline_scan_id ? (
+          <>
+            <p className="break-all">
+              Baseline scan: {remote.data.baseline_scan_id}
+            </p>
+            <p>
+              Added: {remote.data.added_count} · Removed:{' '}
+              {remote.data.removed_count}
+            </p>
+            <label className="single-field">
+              Change type
+              <select
+                value={kind}
+                onChange={(e) => {
+                  setKind(e.target.value);
+                  setOffset(0);
+                }}
+              >
+                <option value="added">Added</option>
+                <option value="removed">Removed</option>
+              </select>
+            </label>
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Package</th>
+                    <th>Version</th>
+                    <th>PURL</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {remote.data.rows.map((c) => (
+                    <tr key={c.id}>
+                      <td>{c.name}</td>
+                      <td>{c.version ?? 'Unknown'}</td>
+                      <td className="break-all">{c.purl ?? 'Not supplied'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {!remote.data.rows.length && (
+              <Empty>No changes on this page.</Empty>
+            )}
+            <Pager
+              offset={offset}
+              size={size}
+              count={remote.data.rows.length}
+              setOffset={setOffset}
+            />
+          </>
+        ) : (
+          <Empty>No comparable earlier inventory.</Empty>
+        ))}
+    </section>
+  );
+}
 export default function InventoryView({
   project,
   scan,
@@ -111,6 +199,13 @@ export default function InventoryView({
           </>
         )}
       </section>
+      {document && (
+        <InventoryChanges
+          key={document.id}
+          path={path + '/' + document.id}
+          onExpired={onExpired}
+        />
+      )}
       {document && (
         <section className="panel">
           <h2>Components</h2>

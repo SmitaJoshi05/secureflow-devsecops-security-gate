@@ -36,6 +36,51 @@ import {
 const SIZE = 15;
 type Common = { project: Project; onExpired: () => void };
 type ScanProps = Common & { scan: Scan; user: User };
+export function ScanTrends({
+  project,
+  onExpired,
+  openScan,
+}: Common & { openScan: (scan: Scan) => void }) {
+  const recent = useRemote<Scan[]>(
+    `/projects/${project.id}/scans?limit=10`,
+    onExpired,
+  );
+  return (
+    <section className="panel">
+      <h2>Recent scan observations</h2>
+      <p className="muted">
+        Counts are observed unique findings; branches and coverage may differ.
+        Incomplete scans are not proof of safety.
+      </p>
+      <RequestState {...recent} />
+      {recent.data &&
+        (recent.data.length ? (
+          <div className="bar-list">
+            {[...recent.data].reverse().map((s) => (
+              <div key={s.id} className="bar-row">
+                <button className="text-button" onClick={() => openScan(s)}>
+                  {s.branch ?? 'Unknown'} · {s.id.slice(0, 8)}
+                </button>
+                <div className="bar-track">
+                  <div
+                    className="bar-fill fill-medium"
+                    style={{
+                      width: `${(s.finding_count / Math.max(1, ...recent.data!.map((r) => r.finding_count))) * 100}%`,
+                    }}
+                  />
+                </div>
+                <strong>
+                  {s.finding_count} <Badge value={s.status} />
+                </strong>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <Empty>No recent scans.</Empty>
+        ))}
+    </section>
+  );
+}
 export function OverviewView({
   data,
   openScan,
@@ -332,6 +377,124 @@ export function ScanHeader({ scan }: { scan: Scan }) {
   );
 }
 
+function FindingRiskDetail({
+  project,
+  scan,
+  finding,
+  onExpired,
+}: Common & { scan: Scan; finding: Finding }) {
+  const path = `/projects/${project.id}/scans/${scan.id}/risk-assessments`;
+  const assessments = useRemote<Assessment[]>(path + '?limit=1', onExpired);
+  const latest = assessments.data?.[0];
+  const ranked = useRemote<Ranked[]>(
+    latest
+      ? `${path}/${latest.id}/findings?finding_id=${finding.id}&limit=1`
+      : null,
+    onExpired,
+  );
+  const row = ranked.data?.[0];
+  return (
+    <div>
+      <h3>Latest recorded risk rationale</h3>
+      <RequestState {...assessments} />
+      <RequestState {...ranked} />
+      {assessments.data?.length === 0 && (
+        <Empty>No assessment recorded for this scan.</Empty>
+      )}
+      {ranked.data?.length === 0 && (
+        <Empty>No matching assessed finding.</Empty>
+      )}
+      {row && latest && (
+        <>
+          <p>
+            <Badge value={row.level} /> {row.score}/100 ·{' '}
+            {row.estimated ? 'Estimated' : 'Recorded'} · {latest.environment} ·{' '}
+            {date(latest.created_at)}
+          </p>
+          <p>{row.rationale.technical_basis}</p>
+          <dl className="detail-grid">
+            {Object.entries(row.rationale.contributions).map(([k, v]) => (
+              <div className="risk-contribution" key={k}>
+                <dt>{readable(k)}</dt>
+                <dd>{v}</dd>
+              </div>
+            ))}
+          </dl>
+        </>
+      )}
+    </div>
+  );
+}
+function FindingHistory({
+  project,
+  scan,
+  finding,
+  onExpired,
+}: Common & { scan: Scan; finding: Finding }) {
+  const [offset, setOffset] = useState(0);
+  const history = useRemote<
+    {
+      scan_id: string;
+      finding_id: string;
+      created_at: string;
+      commit_sha: string | null;
+      severity: string;
+      occurrences: number;
+    }[]
+  >(
+    `/projects/${project.id}/scans/${scan.id}/findings/${finding.id}/history?limit=${SIZE}&offset=${offset}`,
+    onExpired,
+  );
+  return (
+    <div>
+      <h3>Observed finding history</h3>
+      <p className="muted">
+        Exact fingerprint on this branch. No observation is not proof of
+        remediation.
+      </p>
+      <RequestState {...history} />
+      {history.data && (
+        <>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Scan / commit</th>
+                  <th>Severity</th>
+                  <th>Occurrences</th>
+                </tr>
+              </thead>
+              <tbody>
+                {history.data.map((r) => (
+                  <tr key={r.finding_id}>
+                    <td>
+                      {date(r.created_at)}
+                      <small className="table-sub break-all">
+                        {r.scan_id} · {r.commit_sha ?? 'Unknown'}
+                      </small>
+                    </td>
+                    <td>
+                      <Badge value={r.severity} />
+                    </td>
+                    <td>{r.occurrences}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {!history.data.length && <Empty>No observations.</Empty>}
+          <Pager
+            offset={offset}
+            size={SIZE}
+            count={history.data.length}
+            setOffset={setOffset}
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
 export function FindingsView({
   project,
   scan,
@@ -488,6 +651,19 @@ export function FindingsView({
             <dt>CVSS</dt>
             <dd>{selected.cvss ?? 'Not supplied'}</dd>
           </dl>
+          <FindingRiskDetail
+            project={project}
+            scan={scan}
+            finding={selected}
+            onExpired={onExpired}
+          />
+          <FindingHistory
+            key={selected.id}
+            project={project}
+            scan={scan}
+            finding={selected}
+            onExpired={onExpired}
+          />
           {user.role === 'admin' &&
             project.status === 'active' &&
             !['critical', 'unknown'].includes(selected.severity) &&
@@ -798,6 +974,13 @@ export function DecisionsView({ project, scan, onExpired }: ScanProps) {
             <Badge value={selected.decision} />
           </div>
           <p>
+            Commit:{' '}
+            <code className="break-all">
+              {selected.release.commit_sha ?? 'Unknown'}
+            </code>{' '}
+            · Branch: {selected.release.branch ?? 'Unknown'}
+          </p>
+          <p>
             Environment: {selected.environment} · policy v
             {selected.policy_version} · Expires {date(selected.expires_at)}
           </p>
@@ -809,6 +992,16 @@ export function DecisionsView({ project, scan, onExpired }: ScanProps) {
                   <div>
                     <strong>{readable(r.code)}</strong>
                     <p>{r.count} trigger(s)</p>
+                    {r.applied_exception_ids.length > 0 && (
+                      <details>
+                        <summary>Applied exception IDs</summary>
+                        {r.applied_exception_ids.map((id) => (
+                          <code className="block break-all" key={id}>
+                            {id}
+                          </code>
+                        ))}
+                      </details>
+                    )}
                     {r.sample_fingerprints.length > 0 && (
                       <details>
                         <summary>Sample fingerprints</summary>

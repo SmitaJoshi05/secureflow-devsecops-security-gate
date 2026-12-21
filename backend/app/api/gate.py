@@ -26,7 +26,9 @@ from app.schemas.gate import (
     ExceptionOut,
     PolicyCreate,
     PolicyOut,
+    PolicyPreview,
     PolicyRules,
+    PreviewOut,
     Release,
 )
 from app.schemas.identity import Environment
@@ -156,6 +158,53 @@ def scan_for_project(project_id: UUID, scan_id: UUID, db: DB) -> ScanRun:
     if scan is None:
         raise HTTPException(404, "Scan not found")
     return scan
+
+
+@router.post(POLICY + "/preview", response_model=PreviewOut)
+def preview_policy(
+    project_id: UUID,
+    environment: Environment,
+    payload: PolicyPreview,
+    request: Request,
+    human: Admin,
+    db: DB,
+) -> PreviewOut:
+    project = project_access(project_id, request, db, human)
+    require_environment(project, environment)
+    previous = current_policy(project_id, environment, db)
+    if previous.version != payload.expected_version:
+        raise HTTPException(409, "Policy version has changed")
+    scan = scan_for_project(project_id, payload.scan_id, db)
+    if not scan.commit_sha or not scan.branch:
+        raise HTTPException(422, "Scan must have release identity")
+    release = Release(
+        environment=environment,
+        commit_sha=scan.commit_sha,
+        branch=scan.branch,
+        image_reference=scan.image_reference,
+        archive_sha256=scan.archive_sha256,
+    )
+    rules = PolicyRules.model_validate(payload.model_dump(exclude={"expected_version", "scan_id"}))
+    findings = list(
+        db.scalars(select(Finding).where(Finding.scan_id == scan.id).order_by(Finding.fingerprint))
+    )
+    has_sbom = (
+        db.scalar(select(SBOM.id).where(SBOM.scan_id == scan.id, SBOM.component_count > 0).limit(1))
+        is not None
+    )
+    # Proposed policies have no exceptions; never persist a preview as a gate decision.
+    version = previous.version + 1
+    result = evaluate(
+        project, scan, release, rules, findings, [], version, now(), sbom_present=has_sbom
+    )
+    return PreviewOut(
+        scan_id=scan.id,
+        policy_version=version,
+        decision=result.decision,
+        risk_score=result.score,
+        reasons=result.reasons,
+        coverage=result.coverage,
+    )
 
 
 @router.post(SCAN + "/gate-exceptions", response_model=ExceptionOut, status_code=201)

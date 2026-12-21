@@ -38,3 +38,11 @@ class ComponentOut(BaseModel):
     purl: str | None
     licenses: list[str]
     matched_findings: int
+
+
+class InventoryChanges(BaseModel):
+    baseline_scan_id: UUID | None
+    baseline_sbom_id: UUID | None
+    added_count: int
+    removed_count: int
+    rows: list[ComponentOut]

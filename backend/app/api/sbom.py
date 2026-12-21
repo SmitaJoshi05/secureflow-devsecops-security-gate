@@ -1,4 +1,5 @@
 from collections import Counter
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
@@ -9,10 +10,10 @@ from app.api.gate import locked_project, scan_for_project
 from app.api.scans import authorized_scan
 from app.auth.access import DB, Human, Integration, audit, require_integration_scope
 from app.auth.security import now
-from app.models import Finding
+from app.models import Finding, ScanRun
 from app.models.sbom import SBOM, Component
 from app.scanning.sbom import normalize
-from app.schemas.sbom import ComponentOut, SBOMOut, SBOMUpload
+from app.schemas.sbom import ComponentOut, InventoryChanges, SBOMOut, SBOMUpload
 
 router = APIRouter(tags=["software-inventory"])
 PATH = "/projects/{project_id}/scans/{scan_id}/sboms"
@@ -155,4 +156,64 @@ def components(
             .offset(offset)
             .limit(limit)
         )
+    )
+
+
+@router.get(PATH + "/{sbom_id}/changes", response_model=InventoryChanges)
+def changes(
+    project_id: UUID,
+    scan_id: UUID,
+    sbom_id: UUID,
+    request: Request,
+    human: Human,
+    db: DB,
+    kind: Literal["added", "removed"] = "added",
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+) -> InventoryChanges:
+    scan = authorized_scan(project_id, scan_id, request, human, db)
+    document = db.scalar(select(SBOM).where(SBOM.id == sbom_id, SBOM.scan_id == scan_id))
+    if document is None:
+        raise HTTPException(404, "Inventory not found")
+    # Compare previous inventory of identical format and source/container scope on this branch.
+    baseline = None
+    if scan.branch:
+        baseline = db.scalar(
+            select(SBOM)
+            .join(ScanRun, ScanRun.id == SBOM.scan_id)
+            .where(
+                ScanRun.project_id == project_id,
+                ScanRun.branch == scan.branch,
+                ScanRun.status == "complete",
+                ScanRun.created_at < scan.created_at,
+                SBOM.format == document.format,
+                ScanRun.archive_sha256.is_(None) == (scan.archive_sha256 is None),
+                ScanRun.image_reference.is_(None) == (scan.image_reference is None),
+            )
+            .order_by(ScanRun.created_at.desc(), ScanRun.id.desc())
+            .limit(1)
+        )
+    if baseline is None:
+        return InventoryChanges(
+            baseline_scan_id=None, baseline_sbom_id=None, added_count=0, removed_count=0, rows=[]
+        )
+
+    def index(doc: SBOM) -> dict[tuple[str, str, str], Component]:
+        return {
+            (c.name, c.version or "", c.purl or ""): c
+            for c in db.scalars(select(Component).where(Component.sbom_id == doc.id))
+        }
+
+    latest, previous = index(document), index(baseline)
+    added, removed = (
+        sorted(latest.keys() - previous.keys()),
+        sorted(previous.keys() - latest.keys()),
+    )
+    keys, source = (added, latest) if kind == "added" else (removed, previous)
+    return InventoryChanges(
+        baseline_scan_id=baseline.scan_id,
+        baseline_sbom_id=baseline.id,
+        added_count=len(added),
+        removed_count=len(removed),
+        rows=[ComponentOut.model_validate(source[k]) for k in keys[offset : offset + limit]],
     )

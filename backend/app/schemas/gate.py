@@ -94,3 +94,16 @@ class DecisionOut(BaseModel):
     coverage: dict[str, str]
     created_at: datetime
     expires_at: datetime
+
+
+class PolicyPreview(PolicyCreate):
+    scan_id: UUID
+
+
+class PreviewOut(BaseModel):
+    scan_id: UUID
+    policy_version: int
+    decision: str
+    risk_score: int | None
+    reasons: list[dict[str, Any]]
+    coverage: dict[str, str]

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ArrowLeft, Folder, LogOut, ShieldCheck } from 'lucide-react';
 import { api, ApiError, type Project, type User } from './api';
+import { UsersView, AuditView } from './AdminViews';
 import Infrastructure from './Infrastructure';
 import ProjectWorkspace from './ProjectWorkspace';
 
@@ -261,12 +262,16 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [initial, setInitial] = useState(true);
   const [selected, setSelected] = useState<Project | null>(null);
+  const [globalView, setGlobalView] = useState<'projects' | 'admin' | 'audit'>(
+    'projects',
+  );
   const [showStatus, setShowStatus] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const expired = useCallback(() => {
     setUser(null);
     setSelected(null);
+    setGlobalView('projects');
   }, []);
   useEffect(() => {
     const controller = new AbortController();
@@ -289,6 +294,7 @@ export default function App() {
       await api<void>('/auth/logout', { method: 'POST' });
       setUser(null);
       setSelected(null);
+      setGlobalView('projects');
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) expired();
       else setError('Sign-out could not be confirmed. Try again.');
@@ -313,6 +319,34 @@ export default function App() {
         </div>
         <div className="header-actions">
           <button onClick={() => setShowStatus(true)}>System status</button>
+          {user?.role === 'admin' && (
+            <>
+              <button
+                onClick={() => {
+                  setSelected(null);
+                  setGlobalView('projects');
+                }}
+              >
+                Projects
+              </button>
+              <button
+                onClick={() => {
+                  setSelected(null);
+                  setGlobalView('admin');
+                }}
+              >
+                Administration
+              </button>
+              <button
+                onClick={() => {
+                  setSelected(null);
+                  setGlobalView('audit');
+                }}
+              >
+                Audit log
+              </button>
+            </>
+          )}
           {user && (
             <button onClick={() => void logout()} disabled={busy}>
               <LogOut size={16} aria-hidden="true" /> Sign out
@@ -341,6 +375,10 @@ export default function App() {
                 onExpired={expired}
                 onBack={() => setSelected(null)}
               />
+            ) : user.role === 'admin' && globalView === 'admin' ? (
+              <UsersView onExpired={expired} />
+            ) : user.role === 'admin' && globalView === 'audit' ? (
+              <AuditView onExpired={expired} />
             ) : (
               <Projects
                 user={user}

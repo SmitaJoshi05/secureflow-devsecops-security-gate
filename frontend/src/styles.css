@@ -177,6 +177,7 @@ select {
   width: 100%;
   color: #e5edf6;
 }
+textarea:focus-visible,
 input:focus-visible,
 select:focus-visible {
   outline: 2px solid #5eead4;
@@ -1054,4 +1055,11 @@ legend {
   .sidebar nav button svg {
     width: 15px;
   }
+}
+
+.risk-contribution {
+  display: contents;
+}
+.header-actions {
+  flex-wrap: wrap;
 }

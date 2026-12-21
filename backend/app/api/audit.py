@@ -16,6 +16,8 @@ def get_audit(
     human: Human,
     db: DB,
     project_id: UUID | None = None,
+    action: str | None = Query(None, max_length=80),
+    outcome: str | None = Query(None, max_length=20),
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
 ) -> list[AuditEvent]:
@@ -29,6 +31,10 @@ def get_audit(
     if project_id is not None:
         project_access(project_id, request, db, human)
         query = query.where(AuditEvent.project_id == project_id)
+    if action:
+        query = query.where(AuditEvent.action == action)
+    if outcome:
+        query = query.where(AuditEvent.outcome == outcome)
     return list(
         db.scalars(
             query.order_by(AuditEvent.created_at.desc(), AuditEvent.id).limit(limit).offset(offset)

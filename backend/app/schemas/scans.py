@@ -94,3 +94,12 @@ class FindingOut(BaseModel):
     fixed_version: str | None
     cvss: float | None
     occurrences: int
+
+
+class FindingOccurrence(BaseModel):
+    scan_id: UUID
+    finding_id: UUID
+    created_at: datetime
+    commit_sha: str | None
+    severity: str
+    occurrences: int

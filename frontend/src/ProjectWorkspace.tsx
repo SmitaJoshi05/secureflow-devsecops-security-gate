@@ -17,11 +17,13 @@ import { useRemote } from './remote';
 import { Badge, Empty, RequestState } from './SecurityUI';
 import {
   OverviewView,
+  ScanTrends,
   ScanList,
   FindingsView,
   RiskView,
   DecisionsView,
 } from './EvidenceViews';
+import { AuditView, ProjectAdministration } from './AdminViews';
 import InventoryView from './InventoryView';
 import { PoliciesView, ExceptionsView, SettingsView } from './ManagementViews';
 import { type Overview, type Scan, type Finding, date } from './security';
@@ -35,6 +37,7 @@ const nav = [
   ['decisions', 'Gate decisions', ShieldCheck],
   ['policies', 'Security policies', Scale],
   ['exceptions', 'Exceptions', FileClock],
+  ['audit', 'Audit log', FileClock],
   ['settings', 'Project settings', Settings],
 ] as const;
 type View = (typeof nav)[number][0];
@@ -95,17 +98,22 @@ export default function ProjectWorkspace({
           </div>
         </div>
         <nav aria-label="Project navigation">
-          {nav.map(([id, label, Icon]) => (
-            <button
-              key={id}
-              onClick={() => navigate(id)}
-              aria-current={view === id ? 'page' : undefined}
-              className={view === id ? 'nav-active' : ''}
-            >
-              <Icon size={17} />
-              {label}
-            </button>
-          ))}
+          {nav
+            .filter(
+              ([id]) =>
+                id !== 'audit' || ['admin', 'auditor'].includes(user.role),
+            )
+            .map(([id, label, Icon]) => (
+              <button
+                key={id}
+                onClick={() => navigate(id)}
+                aria-current={view === id ? 'page' : undefined}
+                className={view === id ? 'nav-active' : ''}
+              >
+                <Icon size={17} />
+                {label}
+              </button>
+            ))}
         </nav>
         <div className="sidebar-footer">
           <ShieldCheck size={16} />
@@ -167,6 +175,13 @@ export default function ProjectWorkspace({
                 }}
               />
             )}
+            {overview.data?.total_scans ? (
+              <ScanTrends
+                project={project}
+                onExpired={onExpired}
+                openScan={selectScan}
+              />
+            ) : null}
           </>
         )}
         {view === 'scans' && (
@@ -179,10 +194,17 @@ export default function ProjectWorkspace({
         {view === 'policies' && (
           <PoliciesView
             key={project.environments.join(',')}
+            scan={scan}
             project={project}
             user={user}
             onExpired={onExpired}
           />
+        )}
+        {view === 'audit' && ['admin', 'auditor'].includes(user.role) && (
+          <AuditView projectId={project.id} onExpired={onExpired} />
+        )}
+        {view === 'settings' && user.role === 'admin' && (
+          <ProjectAdministration project={project} onExpired={onExpired} />
         )}
         {view === 'settings' && (
           <SettingsView
